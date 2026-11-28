@@ -68,7 +68,7 @@ Allowed starting APIs/patterns: existing `express.Router`, role middleware, Mong
 - [ ] Document deployed origins, database/index state, data volume, and current traffic before deciding capacity changes.
 - [ ] Capture representative API responses and screenshots for the workflows below.
 - [ ] Review dependency advisories and supported versions using official release/security notices; patch verified issues in isolated changes with regression checks.
-- [ ] Confirm hosting/budget/domain, teacher onboarding and attendance policies from the [seven decisions](../PLAN.md#seven-unanswered-decisions); resolve brand identity before publishing canonical URLs or public claims.
+- [ ] Confirm hosting/budget/domain, teacher onboarding and attendance policies from the [seven decisions](../PLAN.md#seven-decision-groups); resolve brand identity before publishing canonical URLs or public claims.
 - [ ] Baseline public-page metadata/content/indexing and record current seven-day JWT/no-refresh behavior before migration.
 
 ## Feature and compatibility inventory

@@ -6,7 +6,7 @@ Accountable owner: Institutional privacy/legal representative and project owner 
 
 Updated: 2026-11-28.
 
-**Open release gate:** a real institutional reviewer has been requested but not supplied. The proposed project decision owner is Naman Garg (confirmation pending), not an appointed privacy representative. Do not treat an agent implementation or Git identity as acceptance of privacy/legal responsibility. Use synthetic data until the named reviewer and required approvals are recorded.
+**Open release gate:** a real institutional reviewer has been requested but not supplied. The project decision owner is Naman Garg (confirmed 2026-11-28), not an appointed institutional privacy representative. Do not treat an agent implementation or Git identity as acceptance of privacy/legal responsibility. Use synthetic data until the named reviewer and required approvals are recorded.
 
 [Decision log](../../PLAN.md#decision-log) · [Execution sequence](../EXECUTION.md) · [ADR index](README.md)
 

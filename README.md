@@ -53,4 +53,12 @@ Run this before any new unique index migration and before deploying the transact
 
 Lecture `presentStudents` and QR `scannedCount` now derive from Attendance. Stored legacy counters/scan arrays are retained for compatibility/history and are no longer updated by scans; counter mismatch findings can therefore be expected after this change and are not a reason to backfill them on every scan.
 
-The current continuation is recorded in [M1-SCANS.md](docs/verification/M1-SCANS.md), including dependency audit findings. Q1/Q2/Q4 and the real institutional privacy owner remain open. Reports, the planner and the token redesign have not been implemented.
+The current continuation is recorded in [M1-SCANS.md](docs/verification/M1-SCANS.md), including dependency audit findings. The recommended Q1/Q2/Q4 defaults are approved in [the decision log](PLAN.md#seven-decision-groups). Reports, the planner, browser-session cutover and the token redesign have not been implemented. Named institutional reviewers and external deployment/permission details remain open.
+
+## Availability and shutdown
+
+`GET /health/live` returns 200 while the process can serve HTTP. `GET /health/ready` returns 200 only when MongoDB is connected and shutdown has not begun; otherwise it returns 503. Health responses are `no-store`. API requests arriving while disconnected/draining return a safe 503 with `Retry-After: 1`, before body parsing or database query buffering.
+
+Startup awaits MongoDB with a five-second selection/connect timeout before opening the HTTP listener. SIGTERM/SIGINT remove readiness, stop accepting connections, allow admitted requests to finish, and then disconnect MongoDB. Repeated shutdown signals are harmless. A stalled drain is terminated after 30 seconds with a nonzero exit. Use `/health/ready` for traffic admission and `/health/live` for process liveness; allow more than 30 seconds in the deployment termination grace period. Node's 15-second header and 30-second request-receive timeouts bound slow uploads; they are not complete application-handler deadlines.
+
+See [M1 reliability verification](docs/verification/M1-RELIABILITY.md) for the real-process and replica-set checks. Commit completed implementation slices with a descriptive Conventional Commit, preserving the configured author and without agent co-author or AI-attribution trailers.

@@ -1,8 +1,8 @@
 # ADR-006: choose the smallest session design for actual clients
 
-Status: Proposed.
+Status: Approved — browser-only opaque sessions + CSRF selected by the user on 2026-11-28; implementation pending.
 
-Accountable owner: Product owner and security/backend lead — unassigned; actual delivery assignee must be confirmed.
+Accountable owner: Project owner Naman Garg; security/backend lead remains unassigned.
 
 Updated: 2026-11-28.
 
@@ -10,8 +10,8 @@ Updated: 2026-11-28.
 
 | Client scope | Recommended design | Scope status |
 | --- | --- | --- |
-| Browser-only launch | Random opaque server-side session in an HttpOnly cookie, CSRF on every unsafe request, durable MongoDB revocation. | Preferred, pending explicit answer because the earlier request specified access/refresh tokens. |
-| Native mobile or third-party API clients | Short-lived access JWT plus rotating opaque refresh tokens, strict replay-family handling and documented client storage/transport. | Retain if these clients are planned; not a simultaneous mandatory browser architecture. |
+| Browser-only launch | Random opaque server-side session in an HttpOnly cookie, CSRF on every unsafe request, durable MongoDB revocation. | Selected for the browser-only launch. |
+| Native mobile or third-party API clients | Short-lived access JWT plus rotating opaque refresh tokens, strict replay-family handling and documented client storage/transport. | Not selected for launch. Revisit only if external-client requirements change. |
 
 For opaque sessions: use at least 256 bits of random entropy and store only a hash in MongoDB, bound to user, created time, idle/absolute expiry and revocation metadata. Proposed policy is seven-day idle and 30-day absolute lifetime, configurable after review. A host-only `__Host-session` cookie uses `HttpOnly`, `Secure`, `Path=/`, `SameSite=Lax` under a same-origin HTTPS `/api` proxy; split-site hosting requires a separate cookie/CORS/browser review. Rotate IDs at login, privilege transition and re-authentication, not on every request. Coarsen last-seen updates with conditional bounded writes to avoid unnecessary per-request session writes.
 
@@ -31,7 +31,7 @@ Authorization matrix:
 | Mark QR attendance | Self plus eligible cohort/current session | Denied | Denied |
 | History | Self | Own-lecture scope recommended; answer pending | Denied |
 | Roster/report/manual override/audit | Denied except own corrected-result view | Own lecture/cohort; audit rights enforced | Denied |
-| Live QR/token retrieval | Recommended denial; answer pending | Owner | Denied |
+| Live QR/token retrieval | Denied (Q4 approved 2026-11-28) | Owner | Denied |
 | AI tools/exports/import | Explicit own/owner scope and enabled feature only | Explicit owner scope and enabled feature only | Denied |
 
 Enforce permissions on the backend on every tool/route, with server-derived actor/owner/cohort and final write predicates. CSRF and CORS do not grant ownership. Choose consistent foreign-resource 403/404 behavior and test ID enumeration and forged fields. No administrator/department privilege is inferred from UI visibility or a model prompt.

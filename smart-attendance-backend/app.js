@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import mongoose from 'mongoose';
 import authRoutes from './routes/auth.js';
 import lectureRoutes from './routes/lecture.js';
 import attendanceRoutes from './routes/attendance.js';
@@ -7,6 +8,7 @@ import qrRoutes from './routes/qr.js';
 
 export function createApp(env = process.env) {
   const app = express();
+  app.locals.draining = false;
   const origins = (env.CORS_ORIGINS ?? (env.NODE_ENV === 'production' ? '' :
     'http://localhost:3000,http://127.0.0.1:3000')).split(',').map(value => value.trim()).filter(Boolean);
   if (!origins.length) throw new Error('CORS_ORIGINS must list allowed frontend origins');
@@ -32,6 +34,21 @@ export function createApp(env = process.env) {
     },
     credentials: true,
   }));
+  const isReady = () => !app.locals.draining && mongoose.connection.readyState === 1;
+  app.get('/health/live', (req, res) => {
+    res.set('Cache-Control', 'no-store').json({ status: 'alive' });
+  });
+  app.get('/health/ready', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!isReady()) return res.set('Retry-After', '1').status(503).json({ status: 'not_ready' });
+    res.json({ status: 'ready' });
+  });
+  // Reject new work before parsing bodies or allowing Mongoose to buffer queries.
+  app.use('/api', (req, res, next) => {
+    if (isReady()) return next();
+    res.set({ 'Cache-Control': 'no-store', 'Retry-After': '1' })
+      .status(503).json({ success: false, message: 'Service temporarily unavailable' });
+  });
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
   app.use('/api/auth', authRoutes);

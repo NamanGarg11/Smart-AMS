@@ -12,11 +12,11 @@ Use [15 focused ADRs](docs/adr/README.md) for architecture and [sequential execu
 
 ## Milestones and ownership
 
-Every effort range is **unvalidated until Phase 1 baseline work finishes**. Person-days include focused implementation/review/tests, not waiting for policy decisions, procurement or counsel. Roles below are proposed accountability; they are not staffing commitments. Naman Garg is the proposed project decision owner based on the configured Git identity and must confirm that responsibility. Other real assignees are unassigned rather than invented.
+Every effort range is **unvalidated until Phase 1 baseline work finishes**. Person-days include focused implementation/review/tests, not waiting for policy decisions, procurement or counsel. Roles below are proposed accountability; they are not staffing commitments. Naman Garg is the project decision owner, confirmed when the user approved the recommended answers on 2026-11-28. Other real assignees are unassigned rather than invented.
 
 | Milestone | Outcome | Proposed accountable owner / real assignee | Unvalidated effort and dependency |
 | --- | --- | --- | --- |
-| M0 | Seven decisions, actual owners, environment/privacy/provenance inventory | Project owner: Naman Garg, confirmation pending; institution/counsel: unassigned | 2–4 engineering days plus external decisions |
+| M0 | Seven decisions, actual owners, environment/privacy/provenance inventory | Project owner: Naman Garg; institution/counsel: unassigned | 2–4 engineering days plus external decisions |
 | M1 | Test/replica-set harness, P0 fixes, scan/lifecycle correctness | Backend lead + QA/frontend support; names unassigned | **12–20 days**; QR policy blocks protocol change, not immediate P0 fixes |
 | M2 | Accurate reports and audited teacher accommodation | Backend/frontend engineer + teacher reviewer; names unassigned | 4–6 days reports + 3–5 override; agreed attendance rules |
 | AI-1 | Deterministic “Can I skip?” planner **immediately after the M2 reports slice, before overrides** | Feature engineer + teacher reviewer; names unassigned | 2–3 days; correct reports only, no LLM/provider prerequisite |
@@ -37,28 +37,28 @@ Status meanings: **Approved** = scope/direction explicitly requested, not implem
 | Natural-key duplicate handling | Measured | Implemented single-insert scans, authorized current-record replay and derived lecture/QR counts; legacy UUID token policy retained ([evidence](docs/verification/M1-SCANS.md), [ADR-004](docs/adr/004-attendance-idempotency.md)) | Initial implementation: Codex; ongoing human assignee unassigned |
 | Original source/Git baseline | Measured | Prior inspection/reset verified 120 unchanged tracked source files; historical fact, not current test result ([baseline](docs/BASELINE.md)) | Prior inspection evidence; project owner review |
 | Initial M1 regression/build checks | Measured | 11 backend + 2 frontend tests pass; type/lint/build pass with warnings ([evidence](docs/verification/M1-INITIAL.md)); full M1/load not complete | Initial implementation: Codex; ongoing human assignee unassigned |
-| HMAC token protocol | Proposed | Technical direction; grace and Stop contract require Q2 | Product owner + backend lead unassigned |
-| Browser session vs JWT | Proposed | Resolve Q1 before auth cutover | Project owner; security lead unassigned |
-| Teacher/attendance/launch policies | Proposed | Resolve Q3–Q5 below | Project/institution owner unassigned |
+| HMAC token protocol | Approved | User approved current+previous six-second slots and validation-before-Stop acceptance on 2026-11-28; implementation pending | Project owner: Naman Garg; backend assignee unassigned |
+| Browser session vs JWT | Approved | Browser-only launch; opaque HttpOnly session + CSRF, user approval 2026-11-28; cutover pending | Project owner: Naman Garg; security assignee unassigned |
+| Teacher/attendance/launch policies | Approved direction | Recommended Q3–Q5 defaults approved 2026-11-28; named invite issuer and hosting/budget/domain details remain open | Project owner: Naman Garg; institutional assignees unassigned |
 | Privacy and contributor rights | Proposed | Counsel/institution and contributor evidence, not an agent legal conclusion | Institution/counsel + project owner unassigned |
 | Optional cache/Redis/events | Deferred | Phase 10 bottleneck or real durable consumer, compare cheaper shared limiters | Technical/SRE lead unassigned |
 | Database partitioning/services | Deferred | Measured tuned capacity/growth limit and separate migration design | Technical/database lead unassigned |
 | AI-1 after reports | Approved | Deterministic feature, separate from later provider-backed AI | Feature/product reviewer unassigned |
 | Later AI/proxy signals | Proposed | Per-stage privacy, value and eval review; proxy last, no automatic penalty | Teacher/product/privacy reviewers unassigned |
 
-## Seven unanswered decisions
+## Seven decision groups
 
-No response has been recorded. Suggested defaults are not approvals. These block only dependent work; stop/logging/ownership/update-allowlist fixes and baseline setup can proceed.
+On 2026-11-28 the user instructed: “go with all the recommendede answers of the questions”. This approves the recommended product/technical defaults below. It does not supply missing people, a hosting budget/provider/domain, student age facts or contributor permission evidence. Implementation status remains separate from policy approval.
 
 | ID | Answer needed | Proposed default / effect | Required decision-maker |
 | --- | --- | --- | --- |
-| Q1 | Browser-only launch or mobile/third-party clients? | Browser-only opaque HttpOnly session+CSRF; otherwise JWT/access-refresh | Project owner |
-| Q2 | QR grace and Stop ordering? | Six-second rotation, current+previous slots, server-validation acceptance and audited boundary; strict alternative has a throughput cost | Project owner + teacher reviewer |
-| Q3 | Teacher signup and invitation issuer? | Invite-only, own-lecture scope; name invite issuer without inventing an admin role | Institution/project owner |
-| Q4 | Attendance/timezone/cohort/deletion/reopening policy? | Asia/Kolkata; completed/non-cancelled denominator; present+late; cohort frozen at start; preserve deleted history; no student live tokens; reopening undecided | Institution/teacher owner |
-| Q5 | Hosting, monthly budget, product name/domain? | Same-origin `/api`, tested replicas and replica set; no speculative infrastructure spend/URL | Project owner |
-| Q6 | Under-18 users and accountable data/privacy representative? | Synthetic data until institution confirms purpose/basis, age, notices, retention, rights and incident obligations | Institution + counsel/privacy representative |
-| Q7 | Permission/license evidence from original contributors? | Confirm redistribution/rebranding rights and required notices before publication | Project owner + contributors |
+| Q1 | **Approved:** browser-only launch | Opaque HttpOnly session + CSRF; auth migration still pending | Project owner: Naman Garg |
+| Q2 | **Approved:** six-second rotation, current+previous slots, validation-before-Stop acceptance | A scan validated while active may finish inserting after Stop; retain acceptedAt/stoppedAt boundary evidence. No strict Stop serialization | Project owner: Naman Garg; teacher reviewer unassigned |
+| Q3 | **Approved direction:** invite-only teachers, own-lecture scope | Invite issuer still needs a real name; no invented institution-wide admin role | Institution/project owner |
+| Q4 | **Approved:** report/cohort defaults and no initial reopening | Asia/Kolkata; completed non-cancelled lectures only; present+late attended; roster frozen at start; preserve deleted history; no student live QR tokens; completed lectures cannot reopen initially | Project owner: Naman Garg; institutional teacher reviewer unassigned |
+| Q5 | **Approved direction:** same-origin `/api`, tested replicas and replica-set MongoDB | Provider, monthly budget, product name/domain and actual ingress subnets still unspecified; no infrastructure purchase authorized | Project owner: Naman Garg |
+| Q6 | **Approved gate:** synthetic data until institutional privacy review | Student ages and the named accountable privacy reviewer still unknown; real data is not approved | Institution + counsel/privacy representative |
+| Q7 | **Approved gate:** verify contributor rights before publication | Actual permission/license evidence and required notices remain to be supplied | Project owner + contributors |
 
 ## First 10 tasks
 
@@ -66,18 +66,18 @@ These statuses describe work already in this checkout; do not repeat completed t
 
 | Task | Status | Evidence / remaining work |
 | --- | --- | --- |
-| 1. Record Q1–Q7 and real owners | Open | [Decision log](#seven-unanswered-decisions); no policy answers or institutional privacy owner have been confirmed. Independent implementation continues. |
+| 1. Record Q1–Q7 and real owners | Open | [Decision log](#seven-decision-groups); recommended defaults approved, but named institutional owners and external facts/evidence remain missing. Independent implementation continues. |
 | 2. Install both lockfiles and record environment | Done | [Initial setup evidence](docs/verification/M1-INITIAL.md#verification): Node 22.23.5/npm 12.2.2, clean installs and env examples. |
 | 3. Capture frontend type/lint/build baseline | Done | [Baseline and enforced checks](docs/verification/M1-INITIAL.md#verification). |
 | 4. Add replica-set/API harness and owner/cohort fixtures | Done for initial harness | [Initial security fixtures](docs/verification/M1-INITIAL.md#verification) and [scan/cohort/race fixtures](docs/verification/M1-SCANS.md#verification). Full API characterization and browser smoke coverage remain open in Phase 1. |
 | 5. Redact secret logs and validation echoes with regressions | Done for initial slice | [Initial delivered fixes and regressions](docs/verification/M1-INITIAL.md#delivered). Broader request-ID/error work remains in Phase 2. |
 | 6. Enforce QR refresh/status ownership with regressions | Done | [Initial owner/orphan tests](docs/verification/M1-INITIAL.md#delivered). |
 | 7. Allowlist lecture updates with protected-field tests | Done | [Initial update tests](docs/verification/M1-INITIAL.md#delivered). |
-| 8. Fix missing Lecture import and transactional Stop | Done | [Stop and rollback tests](docs/verification/M1-INITIAL.md#delivered). Replica-set deployment prerequisite remains; strict concurrent Stop ordering awaits Q2. |
+| 8. Fix missing Lecture import and transactional Stop | Done | [Stop and rollback tests](docs/verification/M1-INITIAL.md#delivered). Replica-set deployment prerequisite remains; strict Stop ordering was not selected; the approved validation-before-Stop protocol still needs implementation. |
 | 9. Fix frontend errors and remove build-ignore flags | Done | [Enforced frontend build](docs/verification/M1-INITIAL.md#verification); existing warnings remain recorded. |
 | 10. Record evidence and revalidate estimates | Partial | [Initial evidence](docs/verification/M1-INITIAL.md) and [scan follow-up](docs/verification/M1-SCANS.md). Estimates remain unvalidated until broader characterization/load work; no further planning round. |
 
-The old attendance partial-write path was still live in the initial tranche. The [follow-up](docs/verification/M1-SCANS.md) now replaces it with one Attendance insert, current-record retries and derived read counts. HMAC rotation, grace/Stop ordering, start/stop race handling and the remainder of M1 are **not** complete. Configurable CORS, bounded proxy trust and the runnable read-only database audit are also delivered in that follow-up. Next: record Q4 before the M2 reports slice, then implement the deterministic planner; do not guess denominator/cohort/timezone rules.
+The old attendance partial-write path was still live in the initial tranche. The [follow-up](docs/verification/M1-SCANS.md) now replaces it with one Attendance insert, current-record retries and derived read counts. HMAC rotation, the approved grace/Stop acceptance contract, start/stop race handling and the remainder of M1 are **not** complete. Configurable CORS, bounded proxy trust and the runnable read-only database audit are also delivered in that follow-up. Next: finish the remaining M1 reliability/protocol work under the approved Q2/Q4 defaults, then the M2 reports slice and deterministic planner. Historical cohort gaps still need explicit handling; do not invent past enrollment.
 
 ## Completion and handoff
 

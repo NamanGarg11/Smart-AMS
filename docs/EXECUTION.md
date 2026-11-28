@@ -12,7 +12,7 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 - [ ] Design notices/rights/grievance and breach runbook, including provider obligations, deletion/backup handling, audit retention and child-user conditions. Test synthetic rights/incident scenarios before real data.
 - [ ] Agree model-provider data/cost policy before AI integration; public publication waits for contributor rights and truthful branding.
 
-**References:** [seven open decisions](../PLAN.md#seven-unanswered-decisions), [ADR-012](adr/012-privacy-and-provenance.md), DPDP primary texts/commencement, existing model fields/IP/user-agent storage. **Verify:** inventory covers every stored/exported/provider field; institution signs off applicable basis/retention/processes; rights/deletion/incident tabletop produces evidence. **Guard/rollback:** use synthetic data while unresolved; no “tests passed = legally compliant” claim or erased attribution.
+**References:** [seven decision groups](../PLAN.md#seven-decision-groups), [ADR-012](adr/012-privacy-and-provenance.md), DPDP primary texts/commencement, existing model fields/IP/user-agent storage. **Verify:** inventory covers every stored/exported/provider field; institution signs off applicable basis/retention/processes; rights/deletion/incident tabletop produces evidence. **Guard/rollback:** use synthetic data while unresolved; no “tests passed = legally compliant” claim or erased attribution.
 
 ## Phase 1 — characterization and quality baseline (M1)
 
@@ -29,24 +29,24 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 - [ ] Redact bearer/token/password/claims logs and validation echoes; safe centralized errors/request IDs. Enforce owner checks on QR refresh/status and scoped student token policy once selected.
 - [ ] Allowlist update fields; validate IDs/UUID/payload sizes/enums/dates/times/filters and bounded pagination. Enforce owner/status/version in write predicates; preserve hashing/serialization hooks.
 - [ ] Configure CORS/origins and security/body/deadline limits (env CORS and bounded proxy trust delivered; deadlines/security/limiter selection remain); select a shared limiter from edge/Mongo/Redis options. Avoid blanket campus-IP throttles that reject legitimate classes.
-- [ ] Separate Express app from startup, await DB before listening, truthful liveness/readiness, graceful drain/DB close with deadline and controlled unavailable-state responses.
+- [x] Separate Express app from startup, await DB before listening, truthful liveness/readiness, graceful drain/DB close with deadline and controlled unavailable-state responses ([verification](verification/M1-RELIABILITY.md)).
 
 **References:** backend `middleware/auth.js`, `middleware/validation.js`, `server.js`, `config/database.js`, `utils/qrGenerator.js:141`, owner/cohort patterns in Phase 0. **Verify:** regression first fails then passes; cross-owner/forged-input denial; no sensitive logs; DB-down/startup/shutdown and allowed origins. **Guard/rollback:** no weakening ownership/error secrecy or waiting for auth redesign to land a tiny stop fix.
 
 ## Phase 3 — single-insert scans, idempotency and derived QR (M1)
 
-- [ ] Resolve QR/Stop policy; implement versioned HMAC/token DTO mapping without per-rotation DB writes. Pin protocol at session start and keep the display route/body shape compatible.
-- [ ] Add acceptedAt/slot/source metadata (acceptedAt/source/legacy protocol delivered; slot awaits Q2); retain the natural student/lecture unique index; remove redundant scan-array/counter writes only when compatible read DTOs derive their fields. Retain stoppedAt evidence beyond payload cleanup.
+- [ ] QR/Stop policy approved 2026-11-28; implement versioned HMAC/token DTO mapping without per-rotation DB writes. Pin protocol at session start and keep the display route/body shape compatible.
+- [ ] Add acceptedAt/slot/source metadata (acceptedAt/source/legacy protocol delivered; slot metadata awaits protocol implementation); retain the natural student/lecture unique index; remove redundant scan-array/counter writes only when compatible read DTOs derive their fields. Retain stoppedAt evidence beyond payload cleanup.
 - [x] Return the existing authorized attendance record on duplicate attempts, including a lost-response retry after QR expiry; map concurrent unique-index conflicts to the same result without overwriting corrections.
 - [ ] Make start/stop/expiry idempotent with bounded reconciliation and one-active-session constraints. Compare validation/insertion times against retained Stop evidence; flag uncertain boundary cases under the agreed rule.
 
-**Delivered independent slice:** legacy UUID scans now make one insert with no session-array/counter update; lecture/QR readers derive compatible counts. [Verification and deployment preflight](verification/M1-SCANS.md). This does not complete Phase 3: the HMAC protocol and Stop/lifecycle guarantees await Q2.
+**Delivered independent slice:** legacy UUID scans now make one insert with no session-array/counter update; lecture/QR readers derive compatible counts. [Verification and deployment preflight](verification/M1-SCANS.md). This does not complete Phase 3: the HMAC protocol and Stop/lifecycle guarantees still need implementation under the approved Q2 defaults.
 
 **References:** ADR-004/005, Node crypto, Mongo atomicity/uniqueness, current QR payload and Attendance schema. **Verify:** parallel duplicate attempts, lost response followed by expired QR, foreign student/lecture scope, malformed/wrong/future slots, slot boundaries and skew, start/stop races, session end, reload/display, two replicas and payload TTL. Assert one Attendance insert and **zero scan/session-rotation shared-state updates** on the normal path. **Guard/rollback:** no claim that read-only transactions enforce strict Stop ordering; retain old protocol support only for bounded active sessions, never leak signing keys or lose terminal evidence.
 
 ## Phase 4 — correct reports and indexed reads (M2)
 
-- [ ] Apply recorded denominator/timezone/cohort/delete decisions; correct aggregate-array handling, ObjectId pipeline casting, zero/late results and eligibility calculations.
+- [ ] Apply Q4 defaults approved 2026-11-28; correct aggregate-array handling, ObjectId pipeline casting, zero/late results and eligibility calculations.
 - [ ] Filter before pagination/count/statistics; consistent totals across all pages, stable sorts, bounded literal search/date ranges and authoritative full-scope dashboard aggregates.
 - [ ] Inspect real indexes/data, use projections/lean reads where virtuals are explicitly mapped, replace repeated array joins, and preserve deleted-parent history.
 - [ ] Candidate indexes: Attendance student+markedAt+ID, lecture+status; teacher/cohort lecture date+ID; eligible roster; one-active QR. Add unique lecture keys only after intended day/scope and duplicate audit are agreed.
@@ -71,7 +71,7 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 
 ## Phase 7 — selected authentication cutover (M3, after M1/M2)
 
-- [ ] Resolve browser-only vs external clients/topology; document chosen session endpoints/cookie/expiry/CSRF and remove the unused option from implementation scope.
+- [ ] Browser-only opaque sessions selected 2026-11-28; document chosen session endpoints/cookie/expiry/CSRF and remove the unused option from implementation scope.
 - [ ] Add indexed hash-only durable sessions/revocation and safe own-session management. For opaque choice, no refresh-family/token interceptor/cross-tab token choreography is needed; protect every unsafe request with CSRF.
 - [ ] If external-client JWT option is selected, implement/test its explicit refresh rotation/replay/concurrency contract instead. Preserve generic credential errors, safe password/hash migration and fair shared abuse protection.
 - [ ] Coordinate browser/replica migration, remove localStorage credentials, retire legacy JWT verifier, require re-login; keep offline/503 distinct from invalid auth. Re-auth for sensitive operations where designed.
