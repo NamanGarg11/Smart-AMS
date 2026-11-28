@@ -179,6 +179,29 @@ describe('authoritative attendance scans', { concurrency: false }, () => {
     }
   });
 
+  test('student token fetch is denied for own, foreign and guessed sessions without QR disclosure', async () => {
+    const { session, qrData } = await fixture();
+    for (const user of [student, foreignStudent]) {
+      for (const sessionId of [session.sessionId, randomUUID()]) {
+        const result = await request(`/api/attendance/qr/${sessionId}`, user);
+        assert.equal(result.status, 403);
+        const serialized = JSON.stringify(result.body);
+        assert.equal(serialized.includes(session.currentToken), false);
+        assert.equal(serialized.includes(qrData), false);
+        assert.equal('data' in result.body, false);
+      }
+    }
+    assert.equal((await request(`/api/qr/status/${session.sessionId}`, teacher)).status, 200);
+  });
+
+  test('student token denial does not mutate an expired session', async () => {
+    const { session } = await fixture();
+    await QRSession.updateOne({ _id: session._id }, { endTime: new Date(0) });
+    const result = await request(`/api/attendance/qr/${session.sessionId}`);
+    assert.equal(result.status, 403);
+    assert.equal((await QRSession.findById(session._id)).isActive, true);
+  });
+
   test('database insertion errors stay errors and expose no database internals', async t => {
     t.mock.method(console, 'error', () => {});
     const { qrData } = await fixture();

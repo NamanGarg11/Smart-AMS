@@ -3,8 +3,7 @@ import {
   markAttendance,
   getStudentAttendance,
   getLectureAttendance,
-  getAttendanceReport,
-  getLatestQR
+  getAttendanceReport
 } from '../controllers/attendanceController.js';
 import { 
   authenticateToken, 
@@ -57,8 +56,10 @@ router.get('/lecture/:lectureId', authorizeRole('teacher'), getLectureAttendance
 router.get('/report', authorizeRole('teacher'), getAttendanceReport);
 
 // @route   GET /api/attendance/qr/:sessionId
-// @desc    Get latest QR code for session
+// @desc    Retired student token retrieval (approved Q4 policy)
 // @access  Private (Students only)
-router.get('/qr/:sessionId', authorizeRole('student'), getLatestQR);
+router.get('/qr/:sessionId', authorizeRole('student'), (req, res) => {
+  res.status(403).json({ success: false, message: 'Students cannot retrieve live QR tokens' });
+});
 
 export default router;

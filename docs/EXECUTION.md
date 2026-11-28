@@ -26,7 +26,7 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 ## Phase 2 — immediate P0 fixes and startup reliability (M1)
 
 - [x] Fix the missing `Lecture` import and stop regression **here**, with a test that both session and lecture reach consistent terminal state and failure does not leave half-applied state. Use transactional lifecycle update where necessary; do not wait for M3.
-- [ ] Redact bearer/token/password/claims logs and validation echoes; safe centralized errors/request IDs. Enforce owner checks on QR refresh/status and scoped student token policy once selected.
+- [ ] Redact bearer/token/password/claims logs and validation echoes; safe centralized errors/request IDs. Owner checks and the approved student live-token denial are delivered ([verification](verification/M1-TOKEN-ACCESS.md)); broader request-ID/error coverage remains.
 - [ ] Allowlist update fields; validate IDs/UUID/payload sizes/enums/dates/times/filters and bounded pagination. Enforce owner/status/version in write predicates; preserve hashing/serialization hooks.
 - [ ] Configure CORS/origins and security/body/deadline limits (env CORS and bounded proxy trust delivered; deadlines/security/limiter selection remain); select a shared limiter from edge/Mongo/Redis options. Avoid blanket campus-IP throttles that reject legitimate classes.
 - [x] Separate Express app from startup, await DB before listening, truthful liveness/readiness, graceful drain/DB close with deadline and controlled unavailable-state responses ([verification](verification/M1-RELIABILITY.md)).

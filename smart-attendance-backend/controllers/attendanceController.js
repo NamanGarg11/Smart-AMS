@@ -1,4 +1,4 @@
-import { Attendance, Lecture, User, QRSession } from '../models/index.js';
+import { Attendance, Lecture, User } from '../models/index.js';
 import { parseQRData, validateQRScan } from '../utils/qrGenerator.js';
 
 // @desc    Mark attendance by scanning QR code
@@ -376,53 +376,6 @@ export const getAttendanceReport = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Error generating attendance report'
-    });
-  }
-};
-
-// @desc    Get dynamic QR code (refreshes every 6 seconds)
-// @route   GET /api/attendance/qr/:sessionId
-// @access  Private (Students only)
-export const getLatestQR = async (req, res) => {
-  try {
-    const { sessionId } = req.params;
-
-    const session = await QRSession.findOne({ sessionId, isActive: true });
-    
-    if (!session) {
-      return res.status(404).json({
-        success: false,
-        message: 'QR session not found or expired'
-      });
-    }
-
-    // Check if session has expired
-    if (new Date() > session.endTime) {
-      await QRSession.findByIdAndUpdate(session._id, { isActive: false });
-      return res.status(410).json({
-        success: false,
-        message: 'QR session has expired'
-      });
-    }
-
-    // Return current QR data
-    res.json({
-      success: true,
-      data: {
-        sessionId: session.sessionId,
-        qrData: session.qrData,
-        token: session.currentToken,
-        tokenGeneratedAt: session.tokenGeneratedAt,
-        expiresAt: session.endTime,
-        remainingTime: session.endTime - new Date()
-      }
-    });
-
-  } catch (error) {
-    console.error('Get latest QR error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error fetching QR code'
     });
   }
 };

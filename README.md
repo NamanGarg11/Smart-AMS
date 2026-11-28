@@ -57,6 +57,8 @@ The current continuation is recorded in [M1-SCANS.md](docs/verification/M1-SCANS
 
 ## Availability and shutdown
 
+The approved student-token restriction is implemented: `/api/attendance/qr/:sessionId` returns 403 to authenticated students, including for their own cohort. Students scan the teacher's displayed QR; they cannot request its live token from the API. Owner-authorized teacher status/refresh and student attendance marking remain available. See [the security verification](docs/verification/M1-TOKEN-ACCESS.md).
+
 `GET /health/live` returns 200 while the process can serve HTTP. `GET /health/ready` returns 200 only when MongoDB is connected and shutdown has not begun; otherwise it returns 503. Health responses are `no-store`. API requests arriving while disconnected/draining return a safe 503 with `Retry-After: 1`, before body parsing or database query buffering.
 
 Startup awaits MongoDB with a five-second selection/connect timeout before opening the HTTP listener. SIGTERM/SIGINT remove readiness, stop accepting connections, allow admitted requests to finish, and then disconnect MongoDB. Repeated shutdown signals are harmless. A stalled drain is terminated after 30 seconds with a nonzero exit. Use `/health/ready` for traffic admission and `/health/live` for process liveness; allow more than 30 seconds in the deployment termination grace period. Node's 15-second header and 30-second request-receive timeouts bound slow uploads; they are not complete application-handler deadlines.
