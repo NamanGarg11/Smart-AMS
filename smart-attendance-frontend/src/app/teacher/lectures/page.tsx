@@ -1,5 +1,6 @@
 "use client";
 
+import { getErrorMessage } from '@/lib/errors';
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
@@ -54,8 +55,8 @@ export default function TeacherLecturesPage() {
         window.open(`/teacher/qr-session/${response.data.data.sessionId}`, "_blank");
         fetchLectures();
       }
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || "Failed to start QR session");
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, "Failed to start QR session"));
     } finally {
       setProcessingLectureId(null);
     }

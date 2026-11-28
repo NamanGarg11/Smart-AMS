@@ -8,7 +8,7 @@ import { AttendanceRecord } from '@/types';
 export default function AttendanceHistoryPage() {
   const { user } = useAuth();
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
-  const [stats, setStats] = useState<any>({});
+  const [stats, setStats] = useState<Partial<Record<'totalClasses' | 'presentClasses' | 'absentClasses' | 'attendancePercentage', number>>>({});
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {

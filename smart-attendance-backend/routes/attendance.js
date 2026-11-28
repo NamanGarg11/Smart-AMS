@@ -21,9 +21,12 @@ router.use(authenticateToken);
 // Validation for attendance marking
 const validateAttendanceMarking = [
   body('qrData')
+    .isString()
+    .withMessage('QR data must be a string')
+    .bail()
     .notEmpty()
     .withMessage('QR data is required')
-    .isLength({ min: 10 })
+    .isLength({ min: 10, max: 4096 })
     .withMessage('Invalid QR data format'),
   handleValidationErrors
 ];

@@ -1,5 +1,20 @@
 import { generateNewToken, stopQRSession } from '../utils/qrGenerator.js';
-import { QRSession, Lecture } from '../models/index.js';
+import { QRSession, Attendance } from '../models/index.js';
+
+// Match the existing Stop policy before reading or mutating live token data.
+const findOwnedSession = async (req, res) => {
+  const session = await QRSession.findOne({ sessionId: req.params.sessionId })
+    .populate('lectureId', 'teacherId lectureName class section');
+  if (!session || !session.lectureId) {
+    res.status(404).json({ success: false, message: 'QR session not found' });
+    return null;
+  }
+  if (session.lectureId.teacherId.toString() !== req.user._id.toString()) {
+    res.status(403).json({ success: false, message: 'Access denied' });
+    return null;
+  }
+  return session;
+};
 
 // @desc    Refresh QR token (called every 6 seconds)
 // @route   POST /api/qr/refresh/:sessionId
@@ -8,6 +23,7 @@ export const refreshQRToken = async (req, res) => {
   try {
     const { sessionId } = req.params;
 
+    if (!await findOwnedSession(req, res)) return;
     const newQRData = await generateNewToken(sessionId);
 
     res.json({
@@ -32,22 +48,7 @@ export const stopQR = async (req, res) => {
   try {
     const { sessionId } = req.params;
 
-    // Verify teacher owns this session
-    const session = await QRSession.findOne({ sessionId }).populate('lectureId');
-    
-    if (!session) {
-      return res.status(404).json({
-        success: false,
-        message: 'QR session not found'
-      });
-    }
-
-    if (session.lectureId.teacherId.toString() !== req.user._id.toString()) {
-      return res.status(403).json({
-        success: false,
-        message: 'Access denied'
-      });
-    }
+    if (!await findOwnedSession(req, res)) return;
 
     await stopQRSession(sessionId);
 
@@ -72,15 +73,8 @@ export const getQRStatus = async (req, res) => {
   try {
     const { sessionId } = req.params;
 
-    const session = await QRSession.findOne({ sessionId })
-      .populate('lectureId', 'lectureName class section');
-
-    if (!session) {
-      return res.status(404).json({
-        success: false,
-        message: 'QR session not found'
-      });
-    }
+    const session = await findOwnedSession(req, res);
+    if (!session) return;
 
     const now = new Date();
     const timeRemaining = Math.max(0, session.endTime - now);
@@ -98,7 +92,7 @@ export const getQRStatus = async (req, res) => {
         tokenGeneratedAt: session.tokenGeneratedAt,
         tokenAge,
         needsRefresh: tokenAge > 6000, // 6 seconds
-        scannedCount: session.scannedBy.length,
+        scannedCount: await Attendance.countDocuments({ lectureId: session.lectureId._id, qrSessionId: session.sessionId }),
         lecture: session.lectureId
       }
     });

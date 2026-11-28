@@ -172,7 +172,7 @@ export default function StudentDashboard() {
           <div className="bg-white shadow rounded-lg mb-8">
             <div className="px-4 py-5 sm:p-6">
               <div className="flex justify-between items-center mb-4">
-                <h3 className="text-lg font-medium text-gray-900">Today's Lectures</h3>
+                <h3 className="text-lg font-medium text-gray-900">Today&apos;s Lectures</h3>
                 <span className="text-sm text-gray-500">
                   {new Date().toLocaleDateString()}
                 </span>

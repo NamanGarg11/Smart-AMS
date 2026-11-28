@@ -1,4 +1,5 @@
 'use client';
+import { getErrorMessage } from '@/lib/errors';
 import { useAuth } from '@/context/AuthContext';
 import { Navigation } from '@/components/layout/Navigation';
 import { Button } from '@/components/ui/button';
@@ -41,8 +42,8 @@ export default function CreateLecturePage() {
         toast.success('✅ Lecture created successfully!');
         router.push('/teacher/lectures');
       }
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Failed to create lecture');
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, 'Failed to create lecture'));
     } finally {
       setIsSubmitting(false);
     }
@@ -54,7 +55,7 @@ export default function CreateLecturePage() {
         <div className="text-center text-red-400 p-10">
           <div className="text-6xl mb-4">🔒</div>
           <h2 className="text-xl font-semibold mb-2">Access Denied</h2>
-          <p className="text-gray-400">You don't have permission to access this page.</p>
+          <p className="text-gray-400">You don&apos;t have permission to access this page.</p>
         </div>
       </div>
     );

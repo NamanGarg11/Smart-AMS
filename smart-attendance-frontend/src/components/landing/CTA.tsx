@@ -13,7 +13,7 @@ const CTA = () => {
           Learning?
         </h2>
         <p className="text-lg text-muted-foreground mb-8 max-w-2xl mx-auto leading-relaxed">
-          Join thousands of students who've already revolutionized their study
+          Join thousands of students who&apos;ve already revolutionized their study
           habits. Start your journey to academic excellence today.
         </p>
         <div className="flex flex-col sm:flex-row gap-6 justify-center">

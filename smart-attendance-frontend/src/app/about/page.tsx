@@ -190,7 +190,7 @@ export default function AboutPage() {
                 </h2>
 
                 <p className="text-lg text-center text-white/70 leading-relaxed">
-                  "Vidhya" means "knowledge" in Sanskrit — our vision is to make
+                  &quot;Vidhya&quot; means &quot;knowledge&quot; in Sanskrit — our vision is to make
                   remembering as effortless as learning.
                 </p>
               </div>

@@ -65,6 +65,10 @@ const attendanceSchema = new mongoose.Schema({
     type: Date,
     default: Date.now
   },
+  // Additive metadata: historical rows remain readable without a backfill.
+  acceptedAt: Date,
+  source: { type: String, enum: ['QR_SCAN'] },
+  qrProtocol: { type: String, enum: ['legacy-uuid-v1'] },
   
   markedBy: {
     type: String,

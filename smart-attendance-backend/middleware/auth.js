@@ -6,7 +6,6 @@ export const authenticateToken = async (req, res, next) => {
   try {
     // Get token from header
     const authHeader = req.headers['authorization'];
-    console.log('🔍 Auth Header Value:', authHeader);
     
     if (!authHeader) {
       return res.status(401).json({
@@ -25,8 +24,6 @@ export const authenticateToken = async (req, res, next) => {
 
     // Extract token - More robust extraction
     const token = authHeader.substring(7); // Remove "Bearer " (7 characters)
-    console.log('🔍 Extracted Token:', token);
-    console.log('🔍 Token Length:', token ? token.length : 'undefined');
 
     if (!token || token.trim() === '') {
       return res.status(401).json({
@@ -36,13 +33,10 @@ export const authenticateToken = async (req, res, next) => {
     }
 
     // Verify token
-    console.log('🔍 JWT Secret exists:', !!process.env.JWT_SECRET);
     const decoded = jwt.verify(token.trim(), process.env.JWT_SECRET);
-    console.log('🔍 Decoded Token:', decoded);
     
     // Get user from database
     const user = await User.findById(decoded.userId).select('-password');
-    console.log('🔍 Found User:', user ? user.name : 'Not found');
     
     if (!user || !user.isActive) {
       return res.status(401).json({
@@ -53,7 +47,6 @@ export const authenticateToken = async (req, res, next) => {
 
     // Attach user to request object
     req.user = user;
-    console.log('✅ Authentication successful for:', user.name);
     next();
     
   } catch (error) {

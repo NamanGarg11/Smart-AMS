@@ -1,4 +1,6 @@
 'use client';
+import { getErrorMessage } from '@/lib/errors';
+import type { QRDisplayData } from '@/types';
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { QRDisplay } from '@/components/teacher/QRDisplay';
@@ -7,7 +9,7 @@ import { qrApi } from '@/lib/api';
 export default function QRSessionPage() {
   const params = useParams();
   const sessionId = params.sessionId as string;
-  const [sessionData, setSessionData] = useState(null);
+  const [sessionData, setSessionData] = useState<QRDisplayData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -23,8 +25,8 @@ export default function QRSessionPage() {
       } else {
         setError('Session not found');
       }
-    } catch (error: any) {
-      setError(error.response?.data?.message || 'Failed to load session');
+    } catch (error: unknown) {
+      setError(getErrorMessage(error, 'Failed to load session'));
     } finally {
       setIsLoading(false);
     }

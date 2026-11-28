@@ -1,4 +1,5 @@
 'use client';
+import type { RegistrationInput } from '@/types';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
@@ -6,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 
 export default function RegisterPage() {
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<RegistrationInput & { confirmPassword: string }>({
     name: '',
     email: '',
     employeeId: '',
@@ -198,7 +199,7 @@ export default function RegisterPage() {
 
             <Button
               type="submit"
-              isLoading={isLoading}
+              disabled={isLoading}
               className="w-full"
             >
               Create Account

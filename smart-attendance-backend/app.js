@@ -1,0 +1,54 @@
+import express from 'express';
+import cors from 'cors';
+import authRoutes from './routes/auth.js';
+import lectureRoutes from './routes/lecture.js';
+import attendanceRoutes from './routes/attendance.js';
+import qrRoutes from './routes/qr.js';
+
+export function createApp(env = process.env) {
+  const app = express();
+  const origins = (env.CORS_ORIGINS ?? (env.NODE_ENV === 'production' ? '' :
+    'http://localhost:3000,http://127.0.0.1:3000')).split(',').map(value => value.trim()).filter(Boolean);
+  if (!origins.length) throw new Error('CORS_ORIGINS must list allowed frontend origins');
+  for (const origin of origins) {
+    let parsed;
+    try { parsed = new URL(origin); } catch { /* rejected below */ }
+    if (!parsed || !['http:', 'https:'].includes(parsed.protocol) || parsed.origin !== origin) {
+      throw new Error('CORS_ORIGINS must contain exact http(s) origins without paths or credentials');
+    }
+  }
+  const proxies = (env.TRUST_PROXY || '').split(',').map(value => value.trim()).filter(Boolean);
+  if (proxies.some(value => ['true', '*'].includes(value) || /^\d+$/.test(value) || /\/0$/.test(value))) {
+    throw new Error('TRUST_PROXY must list specific trusted proxy addresses, CIDRs or Express subnet names');
+  }
+  try { app.set('trust proxy', proxies.length ? proxies : false); }
+  catch { throw new Error('Invalid TRUST_PROXY address or subnet'); }
+  app.use(cors({
+    origin(origin, callback) {
+      if (!origin || origins.includes(origin)) return callback(null, true);
+      const error = new Error('Origin is not allowed');
+      error.status = 403;
+      callback(error);
+    },
+    credentials: true,
+  }));
+  app.use(express.json({ limit: '10mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+  app.use('/api/auth', authRoutes);
+  app.use('/api/lectures', lectureRoutes);
+  app.use('/api/attendance', attendanceRoutes);
+  app.use('/api/qr', qrRoutes);
+  app.get('/', (req, res) => res.json({
+    message: 'Smart Attendance System API', version: '1.0.0', status: 'Server running successfully!',
+    endpoints: { auth: '/api/auth', lectures: '/api/lectures', attendance: '/api/attendance', qr: '/api/qr' },
+  }));
+  app.use((req, res) => res.status(404).json({ success: false, message: 'Route not found',
+    path: req.originalUrl, method: req.method, timestamp: new Date().toISOString() }));
+  app.use((error, req, res, next) => {
+    if (error.status === 403) return res.status(403).json({ success: false, message: 'Origin is not allowed' });
+    if (error.type === 'entity.too.large') return res.status(413).json({ success: false, message: 'Request body is too large' });
+    if (error.type === 'entity.parse.failed') return res.status(400).json({ success: false, message: 'Invalid JSON body' });
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  });
+  return app;
+}

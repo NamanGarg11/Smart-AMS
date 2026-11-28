@@ -1,4 +1,6 @@
 'use client';
+import type { QRDisplayData } from '@/types';
+import axios from 'axios';
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { qrApi } from '@/lib/api';
@@ -6,7 +8,7 @@ import toast from 'react-hot-toast';
 
 interface QRDisplayProps {
   sessionId: string;
-  initialData?: any;
+  initialData?: QRDisplayData | null;
 }
 
 export function QRDisplay({ sessionId, initialData }: QRDisplayProps) {
@@ -27,8 +29,8 @@ export function QRDisplay({ sessionId, initialData }: QRDisplayProps) {
           if (response.data.success) {
             setQrData(response.data.data);
           }
-        } catch (error: any) {
-          if (error.response?.status === 400) {
+        } catch (error: unknown) {
+          if (axios.isAxiosError(error) && error.response?.status === 400) {
             setIsActive(false);
             toast.error('QR session expired');
           }
@@ -66,7 +68,7 @@ export function QRDisplay({ sessionId, initialData }: QRDisplayProps) {
       setIsActive(false);
       toast.success('QR session stopped successfully');
       window.close();
-    } catch (error: any) {
+    } catch {
       toast.error('Failed to stop session');
     }
   };

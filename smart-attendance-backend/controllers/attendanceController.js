@@ -1,5 +1,5 @@
 import { Attendance, Lecture, User, QRSession } from '../models/index.js';
-import { validateQRScan } from '../utils/qrGenerator.js';
+import { parseQRData, validateQRScan } from '../utils/qrGenerator.js';
 
 // @desc    Mark attendance by scanning QR code
 // @route   POST /api/attendance/mark
@@ -17,104 +17,57 @@ export const markAttendance = async (req, res) => {
       });
     }
 
-    // Validate QR code
-    const validation = await validateQRScan(qrData, studentId);
-    
-    if (!validation.valid) {
-      return res.status(400).json({
-        success: false,
-        message: validation.message
-      });
-    }
+    const scan = parseQRData(qrData);
+    if (!scan) return res.status(400).json({ success: false, message: 'Invalid QR code format' });
 
-    const session = validation.session;
-
-    // Get lecture details
-    const lecture = await Lecture.findById(session.lectureId);
-    
-    if (!lecture) {
-      return res.status(404).json({
-        success: false,
-        message: 'Lecture not found'
-      });
-    }
-
-    // Check if student belongs to this class/section
+    // Parsed identifiers permit recovery of an existing own record, never a new acceptance.
+    const lecture = await Lecture.findById(scan.lectureId);
+    if (!lecture) return res.status(404).json({ success: false, message: 'Lecture not found' });
     if (lecture.class !== req.user.class || lecture.section !== req.user.section) {
-      return res.status(403).json({
-        success: false,
-        message: 'You are not enrolled in this class/section'
-      });
+      return res.status(403).json({ success: false, message: 'You are not enrolled in this class/section' });
     }
-
-    // Check if attendance already exists
-    const existingAttendance = await Attendance.findOne({
-      studentId: studentId,
-      lectureId: lecture._id
-    });
-
-    if (existingAttendance) {
-      return res.status(400).json({
-        success: false,
-        message: 'Attendance already marked for this lecture'
-      });
-    }
-
-    // Create attendance record
-    const attendanceRecord = await Attendance.create({
-      studentId: req.user._id,
-      studentName: req.user.name,
-      studentEmployeeId: req.user.employeeId,
-      lectureId: lecture._id,
-      lectureName: lecture.lectureName,
-      class: lecture.class,
-      section: lecture.section,
-      teacherId: lecture.teacherId,
-      teacherName: lecture.teacherName,
-      status: 'present',
-      markedAt: new Date(),
-      markedBy: 'QR_SCAN',
-      qrSessionId: session.sessionId,
-      ipAddress: req.ip || req.connection.remoteAddress,
-      userAgent: req.get('User-Agent')
-    });
-
-    // Update QR session - mark as scanned by this student
-    await QRSession.findByIdAndUpdate(session._id, {
-      $push: {
-        scannedBy: {
-          studentId: req.user._id,
-          scannedAt: new Date()
-        }
-      }
-    });
-
-    // Update lecture attendance count
-    await Lecture.findByIdAndUpdate(lecture._id, {
-      $inc: { presentStudents: 1 }
-    });
-
-    res.json({
+    const key = { studentId, lectureId: lecture._id };
+    const respond = (attendance, alreadyMarked) => res.json({
       success: true,
-      message: `Attendance marked successfully! Marked by ${lecture.teacherName}`,
+      alreadyMarked,
+      message: alreadyMarked ? 'Attendance already recorded for this lecture' :
+        `Attendance marked successfully! Marked by ${lecture.teacherName}`,
       data: {
-        attendance: attendanceRecord,
-        lecture: {
-          lectureName: lecture.lectureName,
-          subject: lecture.subject,
-          teacherName: lecture.teacherName,
-          date: lecture.date,
-          startTime: lecture.startTime
-        }
+        attendance,
+        lecture: { lectureName: lecture.lectureName, subject: lecture.subject,
+          teacherName: lecture.teacherName, date: lecture.date, startTime: lecture.startTime }
       }
     });
+    const existing = await Attendance.findOne(key);
+    if (existing) return respond(existing, true);
+
+    const validation = await validateQRScan(qrData);
+    if (!validation.valid) return res.status(400).json({ success: false, message: validation.message });
+    const acceptedAt = new Date();
+    let attendance;
+    try {
+      // The unique student/lecture index arbitrates concurrent retries. No shared scan writes.
+      attendance = await Attendance.create({
+        ...key, studentName: req.user.name, studentEmployeeId: req.user.employeeId,
+        lectureName: lecture.lectureName, class: lecture.class, section: lecture.section,
+        teacherId: lecture.teacherId, teacherName: lecture.teacherName,
+        status: 'present', markedAt: acceptedAt, acceptedAt, markedBy: 'QR_SCAN',
+        source: 'QR_SCAN', qrProtocol: 'legacy-uuid-v1', qrSessionId: validation.session.sessionId,
+        ipAddress: req.ip, userAgent: req.get('User-Agent')
+      });
+    } catch (error) {
+      if (error.code !== 11000 || error.keyPattern?.studentId !== 1 || error.keyPattern?.lectureId !== 1) throw error;
+      const winner = await Attendance.findOne(key);
+      if (!winner) throw error;
+      return respond(winner, true);
+    }
+    return respond(attendance, false);
 
   } catch (error) {
-    console.error('Mark attendance error:', error);
+    console.error('Mark attendance failed', { code: error.code || error.name });
     res.status(500).json({
       success: false,
-      message: 'Error marking attendance',
-      error: error.message
+      message: 'Error marking attendance'
     });
   }
 };

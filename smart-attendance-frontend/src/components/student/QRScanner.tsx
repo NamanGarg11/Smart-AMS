@@ -1,6 +1,7 @@
 'use client';
-import { useState, useEffect, useRef } from 'react';
-import { Scanner } from '@yudiel/react-qr-scanner';
+import { getErrorMessage } from '@/lib/errors';
+import { useState } from 'react';
+import { Scanner, type IDetectedBarcode } from '@yudiel/react-qr-scanner';
 import { Button } from '@/components/ui/button';
 import { attendanceApi } from '@/lib/api';
 import toast from 'react-hot-toast';
@@ -21,11 +22,11 @@ export function QRScanner({ onSuccess, onError }: QRScannerProps) {
     return lastScan === data && Date.now() - parseInt(localStorage.getItem('lastScanTime') || '0') < 3000;
   };
 
-  const handleScan = async (result: any) => {
+  const handleScan = async (result: IDetectedBarcode[]) => {
     if (!result || isProcessing) return;
     
     // Extract the actual QR code data
-    const scannedData = result.text || result || '';
+    const scannedData = result[0]?.rawValue || '';
     
     if (!scannedData || isDuplicateScan(scannedData)) {
       return;
@@ -52,7 +53,7 @@ export function QRScanner({ onSuccess, onError }: QRScannerProps) {
       const response = await attendanceApi.mark(scannedData);
       
       if (response.data.success) {
-        const { attendance, lecture } = response.data.data;
+        const { lecture } = response.data.data;
         
         // Add to scan history
         setScanHistory(prev => [{
@@ -72,8 +73,8 @@ export function QRScanner({ onSuccess, onError }: QRScannerProps) {
       } else {
         throw new Error(response.data.message || 'Failed to mark attendance');
       }
-    } catch (error: any) {
-      const errorMessage = error.response?.data?.message || error.message || 'Scan failed';
+    } catch (error: unknown) {
+      const errorMessage = getErrorMessage(error, 'Scan failed');
       
       setScanHistory(prev => [{
         time: new Date().toLocaleTimeString(),
@@ -91,7 +92,7 @@ export function QRScanner({ onSuccess, onError }: QRScannerProps) {
     }
   };
 
-  const handleError = (error: any) => {
+  const handleError = (error: unknown) => {
     console.error('QR Scanner Error:', error);
     toast.error('Camera access failed. Please allow camera permissions.');
   };
@@ -159,7 +160,7 @@ export function QRScanner({ onSuccess, onError }: QRScannerProps) {
                 <li>• Point your camera at the QR code displayed by your teacher</li>
                 <li>• Make sure the QR code is clearly visible and within the frame</li>
                 <li>• Hold steady until the scan completes</li>
-                <li>• You'll see a confirmation message when attendance is marked</li>
+                <li>• You&apos;ll see a confirmation message when attendance is marked</li>
               </ul>
             </div>
           </div>
@@ -169,7 +170,7 @@ export function QRScanner({ onSuccess, onError }: QRScannerProps) {
         {!isScanning && (
           <div className="text-center py-8 text-gray-500">
             <div className="text-4xl mb-4">📷</div>
-            <p>Click "Start Scanner" to open your camera and scan QR codes</p>
+            <p>Click &quot;Start Scanner&quot; to open your camera and scan QR codes</p>
             <p className="text-sm mt-2">
               Make sure to allow camera permissions when prompted
             </p>
@@ -211,11 +212,11 @@ function ManualQREntry() {
 
     setIsSubmitting(true);
     try {
-      const response = await attendanceApi.mark(qrText);
+      await attendanceApi.mark(qrText);
       toast.success('✅ Attendance marked successfully!');
       setQrText('');
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Failed to mark attendance');
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, 'Failed to mark attendance'));
     } finally {
       setIsSubmitting(false);
     }
@@ -223,7 +224,7 @@ function ManualQREntry() {
 
   return (
     <div>
-      <h4 className="font-medium text-gray-900 mb-4">Manual Entry (If camera doesn't work)</h4>
+      <h4 className="font-medium text-gray-900 mb-4">Manual Entry (If camera doesn&apos;t work)</h4>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2">

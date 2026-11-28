@@ -65,3 +65,23 @@ export interface ApiResponse<T> {
   data?: T;
   error?: string;
 }
+
+export interface RegistrationInput {
+  name: string;
+  email: string;
+  employeeId: string;
+  password: string;
+  role: 'teacher' | 'student';
+  department: string;
+  class?: string;
+  section?: string;
+}
+
+export type LectureInput = Pick<Lecture, 'lectureNumber' | 'lectureName' | 'subject' | 'class' | 'section' | 'date' | 'startTime' | 'endTime'>;
+export type QueryParams = Record<string, string | number | undefined>;
+
+export interface QRDisplayData {
+  qrCodeDataURL?: string;
+  endTime?: string;
+  tokenGeneratedAt?: string;
+}

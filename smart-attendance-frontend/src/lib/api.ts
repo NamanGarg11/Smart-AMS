@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { ApiResponse } from '@/types';
+import type { RegistrationInput, LectureInput, QueryParams } from '@/types';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
@@ -22,28 +22,28 @@ api.interceptors.request.use((config) => {
 
 // Auth API
 export const authApi = {
-  register: (userData: any) => api.post('/api/auth/register', userData),
-  login: (credentials: any) => api.post('/api/auth/login', credentials),
+  register: (userData: RegistrationInput) => api.post('/api/auth/register', userData),
+  login: (credentials: { email: string; password: string }) => api.post('/api/auth/login', credentials),
   getProfile: () => api.get('/api/auth/profile'),
 };
 
 // Lecture API
 export const lectureApi = {
-  create: (lectureData: any) => api.post('/api/lectures', lectureData),
-  getTeacherLectures: (params?: any) => api.get('/api/lectures', { params }),
-  getStudentLectures: (params?: any) => api.get('/api/lectures/student', { params }),
+  create: (lectureData: LectureInput) => api.post('/api/lectures', lectureData),
+  getTeacherLectures: (params?: QueryParams) => api.get('/api/lectures', { params }),
+  getStudentLectures: (params?: QueryParams) => api.get('/api/lectures/student', { params }),
   getLecture: (id: string) => api.get(`/api/lectures/${id}`),
   startQR: (id: string) => api.post(`/api/lectures/${id}/start-qr`),
-  update: (id: string, data: any) => api.put(`/api/lectures/${id}`, data),
+  update: (id: string, data: Partial<LectureInput>) => api.put(`/api/lectures/${id}`, data),
   delete: (id: string) => api.delete(`/api/lectures/${id}`),
 };
 
 // Attendance API
 export const attendanceApi = {
   mark: (qrData: string) => api.post('/api/attendance/mark', { qrData }),
-  getStudentHistory: (params?: any) => api.get('/api/attendance/student', { params }),
+  getStudentHistory: (params?: QueryParams) => api.get('/api/attendance/student', { params }),
   getLectureAttendance: (lectureId: string) => api.get(`/api/attendance/lecture/${lectureId}`),
-  getReport: (params?: any) => api.get('/api/attendance/report', { params }),
+  getReport: (params?: QueryParams) => api.get('/api/attendance/report', { params }),
 };
 
 // QR API

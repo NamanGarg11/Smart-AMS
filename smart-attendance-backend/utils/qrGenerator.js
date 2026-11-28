@@ -1,6 +1,6 @@
 import QRCode from 'qrcode';
 import { v4 as uuidv4 } from 'uuid';
-import { QRSession } from '../models/index.js';
+import { QRSession, Lecture } from '../models/index.js';
 
 // Generate new QR token (refreshes every 6 seconds)
 export const generateNewToken = async (sessionId) => {
@@ -58,93 +58,55 @@ export const generateNewToken = async (sessionId) => {
   }
 };
 
-// Validate QR scan
-export const validateQRScan = async (qrData, studentId) => {
-  try {
-    const scanData = JSON.parse(qrData);
-    const { sessionId, token, timestamp } = scanData;
+// Bound every query input before using decoded QR identifiers.
+export const parseQRData = qrData => {
+  if (typeof qrData !== 'string' || qrData.length > 4096) return null;
+  let scan;
+  try { scan = JSON.parse(qrData); } catch { return null; }
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!scan || Array.isArray(scan) || typeof scan !== 'object' ||
+      typeof scan.sessionId !== 'string' || !uuid.test(scan.sessionId) ||
+      typeof scan.lectureId !== 'string' || !/^[0-9a-f]{24}$/i.test(scan.lectureId) ||
+      typeof scan.token !== 'string' || !uuid.test(scan.token) ||
+      !Number.isSafeInteger(scan.timestamp) || scan.timestamp < 0) return null;
+  return scan;
+};
 
-    // Find session
-    const session = await QRSession.findOne({ sessionId, isActive: true });
-    
-    if (!session) {
-      return {
-        valid: false,
-        message: 'Invalid or expired QR code'
-      };
-    }
-
-    // Check if session is still active
-    if (new Date() > session.endTime) {
-      await QRSession.findByIdAndUpdate(session._id, { isActive: false });
-      return {
-        valid: false,
-        message: 'QR session has expired'
-      };
-    }
-
-    // Check token validity (should be generated within last 6 seconds)
-    const tokenAge = Date.now() - new Date(session.tokenGeneratedAt).getTime();
-    if (tokenAge > 6000) { // 6 seconds
-      return {
-        valid: false,
-        message: 'QR code has expired, please scan the latest code'
-      };
-    }
-
-    // Validate token
-    if (session.currentToken !== token) {
-      return {
-        valid: false,
-        message: 'Invalid QR code token'
-      };
-    }
-
-    // Check if student already scanned
-    const alreadyScanned = session.scannedBy.some(
-      scan => scan.studentId.toString() === studentId.toString()
-    );
-
-    if (alreadyScanned) {
-      return {
-        valid: false,
-        message: 'You have already marked attendance for this lecture'
-      };
-    }
-
-    return {
-      valid: true,
-      session,
-      message: 'QR code is valid'
-    };
-
-  } catch (error) {
-    console.error('Validate QR scan error:', error);
-    return {
-      valid: false,
-      message: 'Invalid QR code format'
-    };
+// Keep the existing UUID/current-token and six-second policy until Q2 is resolved.
+export const validateQRScan = async qrData => {
+  const scan = parseQRData(qrData);
+  if (!scan) return { valid: false, message: 'Invalid QR code format' };
+  const session = await QRSession.findOne({ sessionId: scan.sessionId, isActive: true });
+  if (!session || session.lectureId.toString() !== scan.lectureId.toLowerCase()) {
+    return { valid: false, message: 'Invalid or expired QR code' };
   }
+  if (new Date() > session.endTime) return { valid: false, message: 'QR session has expired' };
+  if (Date.now() - session.tokenGeneratedAt.getTime() > 6000) {
+    return { valid: false, message: 'QR code has expired, please scan the latest code' };
+  }
+  if (session.currentToken !== scan.token) return { valid: false, message: 'Invalid QR code token' };
+  return { valid: true, session, message: 'QR code is valid' };
 };
 
 // Stop QR session
 export const stopQRSession = async (sessionId) => {
   try {
-    const session = await QRSession.findOneAndUpdate(
-      { sessionId },
-      { isActive: false, endTime: new Date() },
-      { new: true }
-    );
-
-    if (session) {
-      // Update lecture status
-      await Lecture.findByIdAndUpdate(session.lectureId, {
+    // Both terminal updates commit or roll back together. Requires a replica set.
+    // https://mongoosejs.com/docs/8.x/docs/transactions.html
+    return await QRSession.db.transaction(async transaction => {
+      const session = await QRSession.findOneAndUpdate(
+        { sessionId },
+        { isActive: false, endTime: new Date() },
+        { new: true, session: transaction }
+      );
+      if (!session) return null;
+      const lecture = await Lecture.findByIdAndUpdate(session.lectureId, {
         qrSessionActive: false,
         status: 'completed'
-      });
-    }
-
-    return session;
+      }, { session: transaction });
+      if (!lecture) throw new Error('Lecture not found');
+      return session;
+    });
   } catch (error) {
     console.error('Stop QR session error:', error);
     throw error;

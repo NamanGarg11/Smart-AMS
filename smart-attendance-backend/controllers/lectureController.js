@@ -1,6 +1,7 @@
 import { Lecture, User, QRSession } from '../models/index.js';
 import QRCode from 'qrcode';
 import { v4 as uuidv4 } from 'uuid';
+import { withAttendanceCounts } from '../utils/lectureAttendance.js';
 
 // @desc    Create new lecture
 // @route   POST /api/lectures
@@ -99,7 +100,7 @@ export const getTeacherLectures = async (req, res) => {
     res.json({
       success: true,
       data: {
-        lectures,
+        lectures: await withAttendanceCounts(lectures),
         pagination: {
           current: page,
           pages: Math.ceil(total / limit),
@@ -147,7 +148,7 @@ export const getStudentLectures = async (req, res) => {
     res.json({
       success: true,
       data: {
-        lectures,
+        lectures: await withAttendanceCounts(lectures),
         pagination: {
           current: page,
           pages: Math.ceil(total / limit),
@@ -196,7 +197,7 @@ export const getLecture = async (req, res) => {
 
     res.json({
       success: true,
-      data: { lecture }
+      data: { lecture: (await withAttendanceCounts([lecture]))[0] }
     });
 
   } catch (error) {
@@ -238,16 +239,24 @@ export const updateLecture = async (req, res) => {
       });
     }
 
-    const updatedLecture = await Lecture.findByIdAndUpdate(
-      req.params.id,
-      req.body,
+    const editableFields = ['lectureNumber', 'lectureName', 'subject', 'class', 'section', 'date', 'startTime', 'endTime'];
+    if (!req.body || Array.isArray(req.body) || typeof req.body !== 'object' ||
+        Object.keys(req.body).some(field => !editableFields.includes(field))) {
+      return res.status(400).json({ success: false, message: 'Invalid lecture update fields' });
+    }
+    const updatedLecture = await Lecture.findOneAndUpdate(
+      { _id: lecture._id, teacherId: req.user._id, status: { $nin: ['active', 'completed'] } },
+      { $set: req.body },
       { new: true, runValidators: true }
     );
+    if (!updatedLecture) {
+      return res.status(409).json({ success: false, message: 'Lecture changed; reload before updating' });
+    }
 
     res.json({
       success: true,
       message: 'Lecture updated successfully',
-      data: { lecture: updatedLecture }
+      data: { lecture: (await withAttendanceCounts([updatedLecture]))[0] }
     });
 
   } catch (error) {

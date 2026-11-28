@@ -1,6 +1,7 @@
 'use client';
+import { getErrorMessage } from '@/lib/errors';
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { User } from '@/types';
+import { User, RegistrationInput } from '@/types';
 import { authApi } from '@/lib/api';
 import toast from 'react-hot-toast';
 
@@ -8,7 +9,7 @@ interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<boolean>;
-  register: (userData: any) => Promise<boolean>;
+  register: (userData: RegistrationInput) => Promise<boolean>;
   logout: () => void;
 }
 
@@ -45,13 +46,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(userData);
       toast.success('Login successful!');
       return true;
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Login failed');
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, 'Login failed'));
       return false;
     }
   };
 
-  const register = async (userData: any): Promise<boolean> => {
+  const register = async (userData: RegistrationInput): Promise<boolean> => {
     try {
       const response = await authApi.register(userData);
       const { user: newUser, token } = response.data.data;
@@ -60,8 +61,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(newUser);
       toast.success('Registration successful!');
       return true;
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Registration failed');
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, 'Registration failed'));
       return false;
     }
   };

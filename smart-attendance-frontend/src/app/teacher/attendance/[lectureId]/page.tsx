@@ -1,4 +1,5 @@
 'use client';
+import { getErrorMessage } from '@/lib/errors';
 import { useAuth } from '@/context/AuthContext';
 import { Navigation } from '@/components/layout/Navigation';
 import { Button } from '@/components/ui/button';
@@ -66,8 +67,8 @@ export default function LectureAttendancePage() {
 
       setLecture(lectureResponse.data.data.lecture);
       setAttendanceData(attendanceResponse.data.data);
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Failed to fetch attendance data');
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, 'Failed to fetch attendance data'));
     } finally {
       setIsLoading(false);
     }
@@ -228,7 +229,7 @@ export default function LectureAttendancePage() {
                     <label className="block text-sm font-medium text-gray-700 mb-2">Filter by Status:</label>
                     <select
                       value={filter}
-                      onChange={(e) => setFilter(e.target.value as any)}
+                      onChange={(e) => setFilter(e.target.value as typeof filter)}
                       className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                     >
                       <option value="all">All Students ({attendanceData.statistics.totalStudents})</option>
@@ -339,7 +340,7 @@ export default function LectureAttendancePage() {
               {filteredAttendance.length === 0 && (
                 <div className="text-center py-8 text-gray-500">
                   <div className="text-4xl mb-2">📝</div>
-                  <p>No students found with "{filter}" status</p>
+                  <p>No students found with &quot;{filter}&quot; status</p>
                 </div>
               )}
             </div>
