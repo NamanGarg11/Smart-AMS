@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import mongoose from 'mongoose';
+import { randomUUID } from 'node:crypto';
 import authRoutes from './routes/auth.js';
 import lectureRoutes from './routes/lecture.js';
 import attendanceRoutes from './routes/attendance.js';
@@ -8,6 +9,12 @@ import qrRoutes from './routes/qr.js';
 
 export function createApp(env = process.env) {
   const app = express();
+  app.locals.features = { attendanceOverrides: env.ATTENDANCE_OVERRIDES_ENABLED === 'true' };
+  app.use((req, res, next) => {
+    req.id = randomUUID();
+    res.set('X-Request-ID', req.id);
+    next();
+  });
   app.locals.draining = false;
   const origins = (env.CORS_ORIGINS ?? (env.NODE_ENV === 'production' ? '' :
     'http://localhost:3000,http://127.0.0.1:3000')).split(',').map(value => value.trim()).filter(Boolean);

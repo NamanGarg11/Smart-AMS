@@ -131,6 +131,7 @@ export default function AttendanceHistoryPage() {
                             }`}>
                               {record.status.toUpperCase()}
                             </span>
+                            {record.lastCorrectedAt && <p className="mt-1 text-xs text-gray-600">Teacher updated · Contact your lecture teacher to review a disputed result.</p>}
                           </td>
                         </tr>
                       ))}

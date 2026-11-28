@@ -37,6 +37,7 @@ export async function migrateIndexes(db, { apply = false } = {}) {
   await db.collection('lectures').createIndex({ 'roster.studentId': 1, status: 1, date: -1, _id: -1 }, { name: 'roster_student_completed_date' });
   await db.collection('lectures').createIndex({ teacherId: 1, status: 1, date: -1, _id: -1 }, { name: 'teacher_completed_date' });
   await db.collection('attendances').createIndex({ lectureId: 1, status: 1 }, { name: 'lecture_status' });
+  await db.collection('attendanceaudits').createIndex({ lectureId: 1, studentId: 1, createdAt: -1, _id: -1 }, { name: 'attendance_audit_history' });
   return { ...result, applied: true };
 }
 

@@ -1,6 +1,6 @@
 // Evidence for review, never a status change or proof of cross-replica commit ordering.
 export function boundaryReview(record, evidence) {
-  if (!record) return 'not_applicable';
+  if (!record || record.source === 'TEACHER_OVERRIDE') return 'not_applicable';
   const prepared = record.writePreparedAt || record.createdAt;
   if (!(record.acceptedAt instanceof Date) || !(prepared instanceof Date) || !evidence) return 'unavailable';
   const accepted = record.acceptedAt.getTime();

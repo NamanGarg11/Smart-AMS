@@ -69,7 +69,10 @@ const attendanceSchema = new mongoose.Schema({
   acceptedAt: Date,
   writePreparedAt: Date,
   validationDelayMs: Number,
-  source: { type: String, enum: ['QR_SCAN'] },
+  source: { type: String, enum: ['QR_SCAN', 'TEACHER_OVERRIDE'] },
+  revision: { type: Number, default: 0, min: 0 },
+  lastCorrectedAt: Date,
+  lastCorrectedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   qrProtocol: { type: String, enum: ['legacy-uuid-v1', 'hmac-v1'] },
   qrKeyId: String,
   qrSlot: Number,
@@ -93,7 +96,7 @@ const attendanceSchema = new mongoose.Schema({
   // QR Session Info
   qrSessionId: {
     type: String,
-    required: [true, 'QR session ID is required']
+    required() { return this.source !== 'TEACHER_OVERRIDE'; }
   }
   
 }, {

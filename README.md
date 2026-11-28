@@ -59,7 +59,7 @@ Run this before any new unique index migration and before deploying the transact
 
 Lecture `presentStudents` and QR `scannedCount` now derive from Attendance. Stored legacy counters/scan arrays are retained for compatibility/history and are no longer updated by scans; counter mismatch findings can therefore be expected after this change and are not a reason to backfill them on every scan.
 
-Implementation evidence is in [the roadmap](PLAN.md#decision-log): signed QR slots/lifecycle, frozen-roster report APIs, report UI and the deterministic planner are delivered. The selected browser-session cutover and audited teacher overrides remain next; full milestones and release gates are still open. Named institutional reviewers and external deployment/permission details remain unresolved. Existing dependency audit findings are recorded in [M1-SCANS.md](docs/verification/M1-SCANS.md).
+Implementation evidence is in [the roadmap](PLAN.md#decision-log): signed QR slots/lifecycle, frozen-roster report APIs, report UI and the deterministic planner are delivered. Audited teacher overrides are delivered behind a default-off server flag; the selected browser-session cutover remains next; full milestones and release gates are still open. Named institutional reviewers and external deployment/permission details remain unresolved. Existing dependency audit findings are recorded in [M1-SCANS.md](docs/verification/M1-SCANS.md).
 
 ## Availability and shutdown
 
@@ -70,3 +70,7 @@ The approved student-token restriction is implemented: `/api/attendance/qr/:sess
 Startup awaits MongoDB with a five-second selection/connect timeout before opening the HTTP listener. SIGTERM/SIGINT remove readiness, stop accepting connections, allow admitted requests to finish, and then disconnect MongoDB. Repeated shutdown signals are harmless. A stalled drain is terminated after 30 seconds with a nonzero exit. Use `/health/ready` for traffic admission and `/health/live` for process liveness; allow more than 30 seconds in the deployment termination grace period. Node's 15-second header and 30-second request-receive timeouts bound slow uploads; they are not complete application-handler deadlines.
 
 See [M1 reliability verification](docs/verification/M1-RELIABILITY.md) for the real-process and replica-set checks. Commit completed implementation slices with a descriptive Conventional Commit, preserving the configured author and without agent co-author or AI-attribution trailers.
+
+## Teacher-assisted attendance
+
+Set backend `ATTENDANCE_OVERRIDES_ENABLED=true` to deliberately enable owner-teacher marking and corrections for active/completed lectures with a frozen roster. Each change requires a reason, explicit status and reviewed version; attendance plus audit commit together. The teacher roster provides review/confirmation, conflict reload and owner-only history. Hiding the flag preserves existing changes and audit access. Run the explicit index migration for the new audit-history index before rollout. See [the correction contract and verification](docs/verification/M2-OVERRIDES.md). No live-data rollout has been performed.

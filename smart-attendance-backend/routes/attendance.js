@@ -12,6 +12,7 @@ import {
 } from '../middleware/auth.js';
 import { body } from 'express-validator';
 import { handleValidationErrors } from '../middleware/validation.js';
+import { overrideAttendance, getAttendanceAudit } from '../controllers/overrideController.js';
 
 const router = express.Router();
 for (const param of ['studentId', 'lectureId']) router.param(param, (req, res, next, value) => {
@@ -55,6 +56,11 @@ router.get('/student/:studentId', authorizeRole('teacher'), getStudentAttendance
 // @desc    Get attendance for a specific lecture
 // @access  Private (Teachers only)
 router.get('/lecture/:lectureId', authorizeRole('teacher'), getLectureAttendance);
+router.put('/lecture/:lectureId/student/:studentId/override', authorizeRole('teacher'), (req, res, next) => {
+  if (!req.app.locals.features.attendanceOverrides) return res.status(404).json({ success: false, message: 'Attendance corrections are not enabled' });
+  next();
+}, overrideAttendance);
+router.get('/lecture/:lectureId/student/:studentId/audit', authorizeRole('teacher'), getAttendanceAudit);
 
 // @route   GET /api/attendance/report
 // @desc    Get attendance report for teacher

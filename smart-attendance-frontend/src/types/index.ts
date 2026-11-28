@@ -34,6 +34,7 @@ export interface Lecture {
 }
 
 export interface AttendanceRecord {
+  lastCorrectedAt?: string | null;
   _id: string;
   studentId: string;
   studentName: string;

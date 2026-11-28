@@ -59,7 +59,7 @@ export async function studentReport(actor, target, query) {
     { $facet: {
       attendance: [ { $sort: { reportDate: -1, _id: -1 } }, { $skip: (options.page - 1) * options.limit }, { $limit: options.limit },
         { $project: { _id: 1, studentId: 1, studentName: 1, studentEmployeeId: 1, lectureName: 1, class: 1, section: 1,
-          teacherId: 1, teacherName: 1, status: 1, markedAt: 1, markedBy: 1,
+          teacherId: 1, teacherName: 1, status: 1, markedAt: 1, markedBy: 1, lastCorrectedAt: 1,
           lectureId: { $cond: [{ $eq: [{ $type: '$lecture._id' }, 'missing'] }, '$lectureId', {
             _id: '$lecture._id', subject: '$lecture.subject', date: '$lecture.date', startTime: '$lecture.startTime', endTime: '$lecture.endTime',
           }] } } } ],

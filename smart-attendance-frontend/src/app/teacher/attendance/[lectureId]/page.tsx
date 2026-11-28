@@ -4,11 +4,12 @@ import { useAuth } from '@/context/AuthContext';
 import { Navigation } from '@/components/layout/Navigation';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { attendanceApi, lectureApi } from '@/lib/api';
 import { Lecture } from '@/types';
 import toast from 'react-hot-toast';
+import { AttendanceChanges } from '@/components/teacher/AttendanceChanges';
 
 interface AttendanceRecord {
   student: {
@@ -21,6 +22,8 @@ interface AttendanceRecord {
   markedAt: string | null;
   markedBy: string | null;
   boundaryReview?: 'clear' | 'needs_review' | 'unavailable' | 'not_applicable';
+  revision?: number | null;
+  lastCorrectedAt?: string | null;
 }
 
 interface AttendanceData {
@@ -43,6 +46,7 @@ interface AttendanceData {
     attendancePercentage: number | null;
   };
   coverage?: { roster: 'frozen' | 'unknown'; boundaryReviewCount: number };
+  features?: { attendanceOverridesEnabled: boolean };
 }
 
 export default function LectureAttendancePage() {
@@ -54,12 +58,10 @@ export default function LectureAttendancePage() {
   const [lecture, setLecture] = useState<Lecture | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState<'all' | 'present' | 'absent' | 'late'>('all');
+  const [selection, setSelection] = useState<{ studentId: string; mode: 'edit' | 'audit' } | null>(null);
+  const [saved, setSaved] = useState('');
 
-  useEffect(() => {
-    fetchAttendanceData();
-  }, [lectureId]);
-
-  const fetchAttendanceData = async () => {
+  const fetchAttendanceData = useCallback(async () => {
     try {
       // Fetch lecture details and attendance data
       const [lectureResponse, attendanceResponse] = await Promise.all([
@@ -71,15 +73,23 @@ export default function LectureAttendancePage() {
       setAttendanceData(attendanceResponse.data.data);
     } catch (error: unknown) {
       toast.error(getErrorMessage(error, 'Failed to fetch attendance data'));
+      throw error;
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [lectureId]);
+  useEffect(() => {
+    setSelection(null); setSaved('');
+    fetchAttendanceData().catch(() => {});
+  }, [fetchAttendanceData]);
+  const changeTrigger = useRef<HTMLButtonElement | null>(null);
+  const closeChanges = () => { setSelection(null); queueMicrotask(() => changeTrigger.current?.focus()); };
 
   const filteredAttendance = attendanceData?.attendance.filter(record => {
     if (filter === 'all') return true;
     return record.status === filter;
   }) || [];
+  const selected = attendanceData?.attendance.find(record => record.student.id === selection?.studentId);
 
   const exportToCSV = () => {
     if (!attendanceData) return;
@@ -150,7 +160,7 @@ export default function LectureAttendancePage() {
         <div className="px-4 py-6 sm:px-0">
           {/* Header */}
           <div className="mb-8">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h1 className="text-3xl font-bold text-gray-900">Lecture Attendance</h1>
                 <p className="mt-2 text-gray-600">
@@ -267,6 +277,11 @@ export default function LectureAttendancePage() {
           </div>
 
           {/* Attendance Table */}
+          {saved && <p role="status" className="mb-4 text-sm font-medium text-green-800">{saved}</p>}
+          {selected && selection && (selection.mode === 'audit' || attendanceData.features?.attendanceOverridesEnabled) && <AttendanceChanges key={`${selected.student.id}-${selection.mode}`}
+            lectureId={lectureId} record={selected} mode={selection.mode}
+            onClose={closeChanges} onReload={fetchAttendanceData}
+            onSaved={async () => { await fetchAttendanceData(); closeChanges(); setSaved('Attendance saved. Reports and forecasts use the updated record.'); }} />}
           <div className="bg-white shadow rounded-lg">
             <div className="px-4 py-5 sm:p-6">
               <h3 className="text-lg font-medium text-gray-900 mb-4">
@@ -292,6 +307,7 @@ export default function LectureAttendancePage() {
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Marked At
                       </th>
+                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Changes</th>
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
@@ -329,6 +345,7 @@ export default function LectureAttendancePage() {
                             {record.status.toUpperCase()}
                             {record.boundaryReview === 'needs_review' && <span className="ml-2">Timing needs review</span>}
                           </span>
+                          {record.lastCorrectedAt && <p className="mt-1 text-xs text-gray-600">Teacher updated</p>}
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
                           {record.markedAt ? (
@@ -339,6 +356,17 @@ export default function LectureAttendancePage() {
                           ) : (
                             <span className="text-sm text-gray-400">Not marked</span>
                           )}
+                        </td>
+                        <td className="px-6 py-4">
+                          <div className="flex flex-col items-start gap-2">
+                            {attendanceData.features?.attendanceOverridesEnabled && <button type="button"
+                              aria-label={`Edit attendance for ${record.student.name}`}
+                              onClick={event => { changeTrigger.current = event.currentTarget; setSaved(''); setSelection({ studentId: record.student.id, mode: 'edit' }); }}
+                              className="min-h-11 rounded-md border border-blue-500 px-3 text-sm text-blue-800 focus-visible:outline-2 focus-visible:outline-blue-700">Edit attendance</button>}
+                            <button type="button" aria-label={`View changes for ${record.student.name}`}
+                              onClick={event => { changeTrigger.current = event.currentTarget; setSelection({ studentId: record.student.id, mode: 'audit' }); }}
+                              className="min-h-11 rounded-md border border-gray-400 px-3 text-sm text-gray-800 focus-visible:outline-2 focus-visible:outline-blue-700">View changes</button>
+                          </div>
                         </td>
                       </tr>
                     ))}

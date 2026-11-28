@@ -6,7 +6,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import { createApp } from '../../app.js';
 import { User, Lecture, Attendance, QRSession } from '../../models/index.js';
 
-export function fixtures() {
+export function fixtures({ overrides = false } = {}) {
   const state = {};
   const previous = Object.fromEntries(['JWT_SECRET', 'QR_ACTIVE_KEY_ID', 'QR_SIGNING_KEYS'].map(k => [k, process.env[k]]));
   before(async () => {
@@ -18,6 +18,7 @@ export function fixtures() {
       replSet: { count: 1, storageEngine: 'wiredTiger' },
     });
     await mongoose.connect(state.replica.getUri(), { autoIndex: false, monitorCommands: true });
+    await mongoose.connection.db.createCollection('attendanceaudits');
     await Attendance.createIndexes();
     await QRSession.collection.createIndex({ sessionId: 1 }, { unique: true });
     await QRSession.collection.createIndex({ lectureId: 1 }, { name: 'qr_one_active_lecture', unique: true, partialFilterExpression: { isActive: true } });
@@ -29,13 +30,15 @@ export function fixtures() {
       { role: 'student', name: 'Other Student', employeeId: 'S002', email: 'other@example.com', class: 'BSc', section: 'A' },
       { role: 'student', name: 'Foreign Student', employeeId: 'S003', email: 'foreign@example.com', class: 'BSc', section: 'B' },
     ].map(user => ({ ...base, ...user })));
-    state.server = createApp({}).listen(0, '127.0.0.1');
+    state.app = createApp({ ATTENDANCE_OVERRIDES_ENABLED: overrides ? 'true' : 'false' });
+    state.server = state.app.listen(0, '127.0.0.1');
     await once(state.server, 'listening');
     state.url = `http://127.0.0.1:${state.server.address().port}`;
   });
   beforeEach(async () => {
     await Promise.all([Attendance.deleteMany({}), QRSession.deleteMany({}), Lecture.deleteMany({}),
       mongoose.connection.collection('sessionevidences').deleteMany({})]);
+    await mongoose.connection.collection('attendanceaudits').deleteMany({});
   });
   after(async () => {
     if (state.server) await new Promise(resolve => state.server.close(resolve));

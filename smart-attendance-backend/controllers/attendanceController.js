@@ -106,6 +106,8 @@ export const getLectureAttendance = async (req, res) => {
       const record = byStudent.get(student.studentId.toString());
       return { student: { id: student.studentId, name: student.name, employeeId: student.employeeId, email: student.email },
         status: record?.status || 'absent', markedAt: record?.markedAt || null, markedBy: record?.markedBy || null,
+        revision: record ? record.revision || 0 : null,
+        lastCorrectedAt: record?.lastCorrectedAt || null,
         boundaryReview: boundaryReview(record, bySession.get(record?.qrSessionId)) };
     });
     const presentCount = attendance.filter(row => row.status === 'present').length;
@@ -118,7 +120,8 @@ export const getLectureAttendance = async (req, res) => {
     res.set('Cache-Control', 'no-store').json({ success: true, data: {
       lecture: { id: lecture._id, lectureName: lecture.lectureName, subject: lecture.subject, class: lecture.class,
         section: lecture.section, date: lecture.date, startTime: lecture.startTime, endTime: lecture.endTime, deletedAt: lecture.deletedAt },
-      attendance, statistics, coverage: { roster: known ? 'frozen' : 'unknown',
+      attendance, statistics, features: { attendanceOverridesEnabled: req.app.locals.features.attendanceOverrides && known &&
+        !lecture.deletedAt && ['active', 'completed'].includes(lecture.status) }, coverage: { roster: known ? 'frozen' : 'unknown',
         unexpectedAttendanceRows: records.filter(row => !eligible.has(row.studentId.toString())).length,
         boundaryReviewCount: attendance.filter(row => row.boundaryReview === 'needs_review').length },
     } });

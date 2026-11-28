@@ -1,6 +1,6 @@
 # ADR-013: teacher overrides and proxy review, with human accountability
 
-Status: Proposed.
+Status: Owner-scoped audited teacher overrides implemented behind a server flag ([verification](../verification/M2-OVERRIDES.md)); later proxy/anomaly review remains proposed.
 
 Accountable owner: Teacher product reviewer and backend lead — unassigned; actual delivery assignee must be confirmed.
 

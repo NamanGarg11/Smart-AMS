@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 const lectureSchema = new mongoose.Schema({
+  attendanceRevision: { type: Number, default: 0 },
   deletedAt: Date,
   activeQrSessionId: String,
   rosterFrozenAt: Date,

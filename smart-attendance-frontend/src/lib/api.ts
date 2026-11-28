@@ -45,6 +45,10 @@ export const attendanceApi = {
   getStudentHistory: (params?: QueryParams, signal?: AbortSignal) => api.get('/api/attendance/student', { params, signal }),
   getLectureAttendance: (lectureId: string) => api.get(`/api/attendance/lecture/${lectureId}`),
   getReport: (params?: QueryParams) => api.get('/api/attendance/report', { params }),
+  correct: (lectureId: string, studentId: string, data: { status: 'present' | 'late' | 'absent'; reason: string; expectedRevision: number | null }, signal?: AbortSignal) =>
+    api.put(`/api/attendance/lecture/${lectureId}/student/${studentId}/override`, data, { signal }),
+  getAudit: (lectureId: string, studentId: string, params?: QueryParams, signal?: AbortSignal) =>
+    api.get(`/api/attendance/lecture/${lectureId}/student/${studentId}/audit`, { params, signal }),
 };
 
 // QR API

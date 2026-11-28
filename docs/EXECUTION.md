@@ -67,9 +67,11 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 
 ## Phase 6 — manual attendance override and audit (M2 product addition)
 
-- [ ] Define owner-scoped correction and audit-history contracts, explicit reason/status, expected record version and source-specific schema fields. Add the teacher-assisted no-phone/no-camera workflow.
-- [ ] Atomically write correction plus append-only audit; preserve scan history, support absent/present/late without fabricated QR IDs, surface corrected results to students.
-- [ ] Add confirmation/error/conflict UI and review/appeal guidance. Permission to view an audit does not grant permission to delete/alter it.
+- [x] Define owner-scoped correction and audit-history contracts, explicit reason/status, expected record version and source-specific schema fields. Add the teacher-assisted no-phone/no-camera workflow.
+- [x] Atomically write correction plus append-only audit; preserve scan history, support absent/present/late without fabricated QR IDs, surface corrected results to students.
+- [x] Add confirmation/error/conflict UI and review/appeal guidance. Permission to view an audit does not grant permission to delete/alter it.
+
+**Delivered:** [Teacher correction/audit implementation and verification](verification/M2-OVERRIDES.md). Editing defaults off; enabling it does not waive institutional/release gates.
 
 **References:** ADR-013/014, current roster/print/CSV flow and Attendance unique index. **Verify:** foreign teacher/cohort denial, concurrent correction conflict, audit transaction rollback, required reason, duplicate retry after correction, keyboard/screen-reader/no-device path; planner reflects corrected reports. **Guard/rollback:** server feature flag, preserve already-created audits/corrections when hidden; never overwrite history or apply anomaly penalties automatically.
 
