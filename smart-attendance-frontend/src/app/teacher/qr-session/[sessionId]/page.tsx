@@ -12,25 +12,31 @@ export default function QRSessionPage() {
   const [sessionData, setSessionData] = useState<QRDisplayData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    fetchSessionData();
-  }, [sessionId]);
-
-  const fetchSessionData = async () => {
-    try {
-      const response = await qrApi.getStatus(sessionId);
-      if (response.data.success) {
-        setSessionData(response.data.data);
-      } else {
-        setError('Session not found');
+    const controller = new AbortController();
+    setSessionData(null);
+    setIsLoading(true);
+    setError('');
+    const fetchSessionData = async () => {
+      try {
+        const response = await qrApi.getStatus(sessionId, controller.signal);
+        if (controller.signal.aborted) return;
+        if (response.data.success) {
+          setSessionData(response.data.data);
+        } else {
+          setError('Session not found');
+        }
+      } catch (failure: unknown) {
+        if (!controller.signal.aborted) setError(getErrorMessage(failure, 'Failed to load session'));
+      } finally {
+        if (!controller.signal.aborted) setIsLoading(false);
       }
-    } catch (error: unknown) {
-      setError(getErrorMessage(error, 'Failed to load session'));
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    };
+    fetchSessionData();
+    return () => controller.abort();
+  }, [sessionId, attempt]);
 
   if (isLoading) {
     return (
@@ -49,11 +55,12 @@ export default function QRSessionPage() {
         <div className="text-white text-center">
           <div className="text-4xl mb-4">❌</div>
           <h1 className="text-xl font-bold mb-2">Session Error</h1>
-          <p>{error}</p>
+          <p role="alert">{error}</p>
+          <button className="mt-4 rounded border px-4 py-2" onClick={() => setAttempt(value => value + 1)}>Retry session</button>
         </div>
       </div>
     );
   }
 
-  return <QRDisplay sessionId={sessionId} initialData={sessionData} />;
+  return <QRDisplay key={sessionId} sessionId={sessionId} initialData={sessionData} />;
 }

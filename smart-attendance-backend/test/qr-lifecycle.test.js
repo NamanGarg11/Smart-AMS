@@ -64,6 +64,8 @@ describe('signed QR lifecycle and frozen roster', { concurrency: false }, () => 
         const response = await f.request(`/api/qr/${path}/${sessionId}`, { method });
         assert.equal(response.status, 200);
         assert.equal(JSON.parse(response.body.data.qrData).keyId, 'fixture_a');
+        assert.equal(response.body.data.endTime, initial.body.data.endTime);
+        assert.equal(response.body.data.isActive, true);
       }
       assert.deepEqual(writes, []);
     } finally { client.off('commandStarted', track); process.env.QR_ACTIVE_KEY_ID = 'fixture_a'; }
@@ -89,6 +91,20 @@ describe('signed QR lifecycle and frozen roster', { concurrency: false }, () => 
       await User.updateOne({ _id: f.student._id }, { section: 'A' });
       await User.updateOne({ _id: f.foreignStudent._id }, { section: 'B' });
     }
+  });
+
+  test('refresh distinguishes a temporary storage failure from a confirmed ended session', async t => {
+    const started = await start(await f.lecture());
+    const sessionId = started.body.data.sessionId;
+    t.mock.method(console, 'error', () => {});
+    const lookup = t.mock.method(QRSession, 'findOne', () => { throw new Error('synthetic storage failure'); });
+    const failed = await f.request(`/api/qr/refresh/${sessionId}`, { method: 'POST' });
+    assert.equal(failed.status, 503);
+    assert.equal(failed.body.message, 'QR refresh temporarily unavailable. Please retry.');
+    assert.equal(JSON.stringify(failed.body).includes('synthetic storage failure'), false);
+    lookup.mock.restore();
+    assert.equal((await f.request(`/api/qr/stop/${sessionId}`, { method: 'POST' })).status, 200);
+    assert.equal((await f.request(`/api/qr/refresh/${sessionId}`, { method: 'POST' })).status, 400);
   });
 
   test('HMAC scans retain the single-insert guarantee and reject the wrong session binding', async () => {

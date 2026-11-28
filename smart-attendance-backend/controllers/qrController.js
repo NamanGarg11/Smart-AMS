@@ -40,9 +40,11 @@ export const refreshQRToken = async (req, res) => {
 
   } catch (error) {
     console.error('Refresh QR token failed', { code: error.code || error.name });
-    res.status(400).json({
+    const ended = error.code === 'QR_SESSION_ENDED';
+    if (!ended) res.set('Retry-After', '1');
+    res.status(ended ? 400 : 503).json({
       success: false,
-      message: 'QR session is not available'
+      message: ended ? 'QR session is not available' : 'QR refresh temporarily unavailable. Please retry.'
     });
   }
 };

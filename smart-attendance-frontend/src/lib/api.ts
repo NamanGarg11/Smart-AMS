@@ -99,7 +99,7 @@ export const attendanceApi = {
 
 // QR API
 export const qrApi = {
-  refresh: (sessionId: string) => api.post(`/api/qr/refresh/${sessionId}`),
-  stop: (sessionId: string) => api.post(`/api/qr/stop/${sessionId}`),
-  getStatus: (sessionId: string) => api.get(`/api/qr/status/${sessionId}`),
+  refresh: (sessionId: string, signal?: AbortSignal) => api.post(`/api/qr/refresh/${sessionId}`, undefined, { signal, timeout: 10000 }),
+  stop: (sessionId: string, signal?: AbortSignal) => api.post(`/api/qr/stop/${sessionId}`, undefined, { signal, timeout: 10000 }),
+  getStatus: (sessionId: string, signal?: AbortSignal) => api.get(`/api/qr/status/${sessionId}`, { signal, timeout: 10000 }),
 };

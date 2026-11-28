@@ -85,4 +85,5 @@ export interface QRDisplayData {
   qrCodeDataURL?: string;
   endTime?: string;
   tokenGeneratedAt?: string;
+  isActive?: boolean;
 }

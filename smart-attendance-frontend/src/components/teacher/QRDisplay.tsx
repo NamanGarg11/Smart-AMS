@@ -1,10 +1,11 @@
 'use client';
 import type { QRDisplayData } from '@/types';
 import axios from 'axios';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { qrApi } from '@/lib/api';
-import toast from 'react-hot-toast';
+import { getErrorMessage } from '@/lib/errors';
+import { toast } from 'sonner';
 
 interface QRDisplayProps {
   sessionId: string;
@@ -13,63 +14,92 @@ interface QRDisplayProps {
 
 export function QRDisplay({ sessionId, initialData }: QRDisplayProps) {
   const [qrData, setQrData] = useState(initialData);
-  const [timeRemaining, setTimeRemaining] = useState(0);
-  const [tokenTimeRemaining, setTokenTimeRemaining] = useState(0);
-  const [isActive, setIsActive] = useState(true);
+  const [now, setNow] = useState(Date.now);
+  const [isActive, setIsActive] = useState(initialData?.isActive !== false);
+  const [isStopping, setIsStopping] = useState(false);
+  const [error, setError] = useState('');
+  const [stopError, setStopError] = useState('');
+  const stopping = useRef(false);
+  const refreshNow = useRef<() => void>(() => {});
+  const stopRequest = useRef<AbortController | null>(null);
+  const endTime = qrData?.endTime ? new Date(qrData.endTime).getTime() : 0;
+  const tokenTime = qrData?.tokenGeneratedAt ? new Date(qrData.tokenGeneratedAt).getTime() : 0;
+  const timeRemaining = Math.max(0, endTime - now);
+  const tokenTimeRemaining = Math.max(0, tokenTime + 6000 - now);
+  const active = isActive && timeRemaining > 0;
+  // Current and previous six-second slots are accepted; hide stale images.
+  const canScan = active && Boolean(qrData?.qrCodeDataURL) && now < tokenTime + 12000;
 
   useEffect(() => {
-    let interval: NodeJS.Timeout;
-    let tokenInterval: NodeJS.Timeout;
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, []);
 
-    if (isActive) {
-      // Refresh QR token every 6 seconds
-      tokenInterval = setInterval(async () => {
-        try {
-          const response = await qrApi.refresh(sessionId);
-          if (response.data.success) {
-            setQrData(response.data.data);
+  useEffect(() => {
+    if (!active) return;
+    let disposed = false;
+    let pending = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let request: AbortController | null = null;
+    const refresh = async () => {
+      if (disposed || pending || stopping.current) return;
+      clearTimeout(timer);
+      pending = true;
+      request = new AbortController();
+      try {
+        const response = await qrApi.refresh(sessionId, request.signal);
+        if (disposed || stopping.current) return;
+        if (!response.data.success) throw new Error(response.data.message || 'QR refresh failed');
+        setQrData(previous => ({ ...previous, ...response.data.data }));
+        setNow(Date.now());
+        setError('');
+        if (response.data.data.isActive === false) setIsActive(false);
+      } catch (failure: unknown) {
+        if (disposed || stopping.current) return;
+        if (axios.isAxiosError(failure) && [400, 404].includes(failure.response?.status || 0)) {
+          setIsActive(false);
+        } else {
+          if (axios.isAxiosError(failure) && [401, 403].includes(failure.response?.status || 0)) {
+            setQrData(previous => ({ ...previous, qrCodeDataURL: undefined }));
           }
-        } catch (error: unknown) {
-          if (axios.isAxiosError(error) && error.response?.status === 400) {
-            setIsActive(false);
-            toast.error('QR session expired');
-          }
+          setError(getErrorMessage(failure, 'QR refresh failed. Please retry.'));
         }
-      }, 6000);
-
-      // Update countdown every second
-      interval = setInterval(() => {
-        if (qrData?.endTime) {
-          const remaining = new Date(qrData.endTime).getTime() - Date.now();
-          setTimeRemaining(Math.max(0, remaining));
-          
-          if (remaining <= 0) {
-            setIsActive(false);
-          }
-        }
-
-        if (qrData?.tokenGeneratedAt) {
-          const tokenAge = Date.now() - new Date(qrData.tokenGeneratedAt).getTime();
-          const tokenRemaining = Math.max(0, 6000 - tokenAge);
-          setTokenTimeRemaining(tokenRemaining);
-        }
-      }, 1000);
-    }
-
-    return () => {
-      if (interval) clearInterval(interval);
-      if (tokenInterval) clearInterval(tokenInterval);
+      } finally {
+        pending = false;
+        if (!disposed && !stopping.current) timer = setTimeout(refresh, 6000);
+      }
     };
-  }, [sessionId, isActive, qrData]);
+    refreshNow.current = refresh;
+    timer = setTimeout(refresh, 6000);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      request?.abort();
+      stopRequest.current?.abort();
+      refreshNow.current = () => {};
+    };
+  }, [sessionId, active]);
 
   const handleStopSession = async () => {
+    if (stopping.current) return;
+    stopping.current = true;
+    setIsStopping(true);
+    setStopError('');
+    const request = new AbortController();
+    stopRequest.current = request;
     try {
-      await qrApi.stop(sessionId);
+      const response = await qrApi.stop(sessionId, request.signal);
+      if (request.signal.aborted) return;
+      if (!response.data.success) throw new Error(response.data.message || 'Failed to stop session');
       setIsActive(false);
       toast.success('QR session stopped successfully');
-      window.close();
-    } catch {
-      toast.error('Failed to stop session');
+    } catch (failure: unknown) {
+      if (request.signal.aborted) return;
+      stopping.current = false;
+      setStopError(getErrorMessage(failure, 'Failed to stop session. Please retry.'));
+      refreshNow.current();
+    } finally {
+      if (!request.signal.aborted) setIsStopping(false);
     }
   };
 
@@ -102,8 +132,9 @@ export function QRDisplay({ sessionId, initialData }: QRDisplayProps) {
         </div>
 
         {/* QR Code Display */}
-        {isActive ? (
+        {active ? (
           <div className="mb-6">
+            {canScan ? (
             <div className="bg-white p-4 rounded-xl border-4 border-gray-200 inline-block">
               <img
                 src={qrData.qrCodeDataURL}
@@ -111,6 +142,7 @@ export function QRDisplay({ sessionId, initialData }: QRDisplayProps) {
                 className="w-64 h-64 mx-auto"
               />
             </div>
+            ) : <p role="status" className="p-6 text-gray-700">Waiting for a current QR code. Please retry the refresh.</p>}
             
             {/* Token Refresh Indicator */}
             <div className="mt-4">
@@ -144,8 +176,8 @@ export function QRDisplay({ sessionId, initialData }: QRDisplayProps) {
           
           <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
             <span className="text-sm font-medium text-gray-700">Status:</span>
-            <span className={`text-sm font-medium ${isActive ? 'text-green-600' : 'text-red-600'}`}>
-              {isActive ? '🟢 ACTIVE' : '🔴 EXPIRED'}
+            <span className={`text-sm font-medium ${active ? 'text-green-600' : 'text-red-600'}`}>
+              {active ? '🟢 ACTIVE' : '🔴 EXPIRED'}
             </span>
           </div>
 
@@ -159,13 +191,15 @@ export function QRDisplay({ sessionId, initialData }: QRDisplayProps) {
 
         {/* Controls */}
         <div className="space-y-3">
-          {isActive && (
+          {(stopError || error) && <p role="alert" className="text-sm text-red-700">{stopError || error}</p>}
+          {active && error && <Button onClick={() => refreshNow.current()} disabled={isStopping} variant="secondary">Retry QR refresh</Button>}
+          {active && (
             <Button
               onClick={handleStopSession}
-              // variant="danger"
+              disabled={isStopping}
               className="w-full"
             >
-              🛑 Stop Session
+              {isStopping ? 'Stopping session…' : '🛑 Stop Session'}
             </Button>
           )}
           

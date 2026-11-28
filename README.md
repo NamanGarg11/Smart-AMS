@@ -47,6 +47,8 @@ npm run build
 
 The unit suite covers error-message handling and stale-session response isolation. For Chromium UI smoke checks, install its browser with `npx playwright install chromium`, then run `npm run test:browser`. Most browser checks use synthetic intercepted API fixtures. One additional check runs actual Next → Express → disposable MongoDB cookie login/reload/revocation. The browser harness requires backend dependencies too, owns ports 3100/3101, caches a temporary MongoDB binary, and never reads the application database URI or real student data. Camera hardware and production HTTPS remain separate checks. Production builds enforce TypeScript and ESLint checks. The current `next/font` setup fetches Google font assets during a clean build, so that build needs network access. Existing non-blocking lint warnings and remaining milestone work are recorded in the [initial M1 verification record](docs/verification/M1-INITIAL.md).
 
+[QR display reliability checks](docs/verification/M1-QR-DISPLAY.md) cover expiry preservation, inactive reloads, serialized refreshes, stale-image hiding and retryable failures. The camera/manual scanner and wider mobile timing checks remain separate work.
+
 These checks do not establish support for 1,000 users, full feature parity, live-data readiness, or publication rights. Those gates remain in the roadmap.
 
 ## Database preflight and rollback

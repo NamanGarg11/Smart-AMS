@@ -7,6 +7,7 @@ import { stopSession } from './sessionLifecycle.js';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const objectId = /^[0-9a-f]{24}$/i;
 const legacyLive = (session, now) => now < Math.min(session.endTime.getTime(), session.startTime.getTime() + 60000);
+const sessionEnded = message => Object.assign(new Error(message), { code: 'QR_SESSION_ENDED' });
 
 export function parseQRData(qrData) {
   if (typeof qrData !== 'string' || qrData.length > 4096) return null;
@@ -30,7 +31,8 @@ export async function displaySession(session, now = Date.now()) {
   const payload = session.protocol === 'hmac-v1' ? deriveQR(bound, now) : JSON.parse(session.qrData);
   const qrData = JSON.stringify(payload);
   const qrCodeDataURL = await QRCode.toDataURL(qrData, { errorCorrectionLevel: 'M', margin: 1, width: 256 });
-  return { sessionId: session.sessionId, qrData, qrCodeDataURL, token: payload.token,
+  return { sessionId: session.sessionId, endTime: session.endTime, isActive: session.isActive,
+    qrData, qrCodeDataURL, token: payload.token,
     timestamp: payload.timestamp, tokenGeneratedAt: new Date(payload.timestamp),
     tokenAge: now - payload.timestamp, nextRotationAt: payload.nextRotationAt || payload.timestamp + 6000,
     refreshAfterMs: Math.max(0, (payload.nextRotationAt || payload.timestamp + 6000) - now), needsRefresh: false };
@@ -39,10 +41,10 @@ export async function displaySession(session, now = Date.now()) {
 export async function generateNewToken(sessionId) {
   const session = await QRSession.findOne({ sessionId, isActive: true });
   const now = Date.now();
-  if (!session) throw new Error('Session is not active');
+  if (!session) throw sessionEnded('Session is not active');
   if (now >= session.endTime.getTime() || (session.protocol !== 'hmac-v1' && !legacyLive(session, now))) {
     await stopSession(sessionId, 'expired');
-    throw new Error('Session has expired');
+    throw sessionEnded('Session has expired');
   }
   if (session.protocol === 'hmac-v1') return displaySession(session, now);
   // Bounded compatibility only: no new session uses legacy UUID rotation.
@@ -50,7 +52,7 @@ export async function generateNewToken(sessionId) {
   const updated = await QRSession.findOneAndUpdate({ _id: session._id, isActive: true }, {
     currentToken: payload.token, tokenGeneratedAt: new Date(now), qrData: JSON.stringify(payload),
   }, { new: true });
-  if (!updated) throw new Error('Session is not active');
+  if (!updated) throw sessionEnded('Session is not active');
   return displaySession(updated, now);
 }
 

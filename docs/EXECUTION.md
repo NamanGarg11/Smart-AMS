@@ -90,6 +90,8 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 
 ## Phase 8 — incremental backend/frontend code quality
 
+**Delivered bounded slice:** [QR display reliability](verification/M1-QR-DISPLAY.md) covers expiry/active-state responses, serialized refreshes, cancellation, stale-image hiding and visible retries. Scanner parity, broader API deadlines and full phase acceptance remain open.
+
 - [ ] Extract features in touched slices: thin route shells/controllers, service policies/use cases, focused models/queries, typed transport DTOs and OpenAPI. Convert backend slices to TypeScript with tests; keep public database/document types private.
 - [ ] Fix role destinations/valid navigation, auth-loading states, scanner array/rawValue adapter and camera/manual QR parity; use one in-flight submit and cancellation/stale-response handling.
 - [ ] Fix initial QR image/sessionId, server-derived countdown and cancellable display refresh; do not announce every tick. Add real pagination/totals/error/retry, matching toast renderer and safe CSV quoting/formula handling.
