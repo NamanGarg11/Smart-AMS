@@ -23,6 +23,8 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 
 **References:** Phase 0 docs, current manifests/Next config and route inventory. **Verify:** clean install, documented checks, contract fixture harness and role/browser smoke tests. **Guard/rollback:** no framework-major/directory/schema rewrite mixed into baseline; no blanket `any`/lint/strict bypass.
 
+**Delivered maintenance slice:** [Dependency remediation and audit verification](verification/M1-DEPENDENCIES.md) records compatible upgrades and CI high/critical audit gates. Full characterization and phase acceptance remain open.
+
 ## Phase 2 — immediate P0 fixes and startup reliability (M1)
 
 - [x] Fix the missing `Lecture` import and stop regression **here**, with a test that both session and lecture reach consistent terminal state and failure does not leave half-applied state. Use transactional lifecycle update where necessary; do not wait for M3.

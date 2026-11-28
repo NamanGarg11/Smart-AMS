@@ -59,7 +59,7 @@ Run this before any new unique index migration and before deploying the transact
 
 Lecture `presentStudents` and QR `scannedCount` now derive from Attendance. Stored legacy counters/scan arrays are retained for compatibility/history and are no longer updated by scans; counter mismatch findings can therefore be expected after this change and are not a reason to backfill them on every scan.
 
-Implementation evidence is in [the roadmap](PLAN.md#decision-log): signed QR slots/lifecycle, frozen-roster report APIs, report UI and the deterministic planner are delivered. Audited teacher overrides are delivered behind a default-off server flag; the selected browser-session cutover is also implemented; full milestones and release gates are still open. Named institutional reviewers and external deployment/permission details remain unresolved. Existing dependency audit findings are recorded in [M1-SCANS.md](docs/verification/M1-SCANS.md).
+Implementation evidence is in [the roadmap](PLAN.md#decision-log): signed QR slots/lifecycle, frozen-roster report APIs, report UI and the deterministic planner are delivered. Audited teacher overrides are delivered behind a default-off server flag; the selected browser-session cutover is also implemented; full milestones and release gates are still open. Named institutional reviewers and external deployment/permission details remain unresolved. [Dependency remediation](docs/verification/M1-DEPENDENCIES.md) supersedes the earlier dependency audit findings; CI rejects high/critical advisories.
 
 ## Availability and shutdown
 

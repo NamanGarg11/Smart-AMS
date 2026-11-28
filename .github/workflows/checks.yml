@@ -25,6 +25,7 @@ jobs:
           path: /tmp/sih-mongodb-binaries
           key: mongodb-8.2.6-ubuntu-24.04-${{ runner.arch }}
       - run: npm ci
+      - run: npm audit --audit-level=high
       - run: npm test
 
   frontend:
@@ -47,6 +48,7 @@ jobs:
           key: mongodb-8.2.6-ubuntu-24.04-${{ runner.arch }}
       - run: npm ci
       - run: npm ci --prefix ../smart-attendance-backend
+      - run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
