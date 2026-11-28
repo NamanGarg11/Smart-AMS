@@ -3,6 +3,7 @@ import { parseQRData, validateQRScan } from '../utils/qrGenerator.js';
 import { isEligibleStudent } from '../utils/sessionLifecycle.js';
 import SessionEvidence from '../models/SessionEvidence.js';
 import { studentReport, teacherReport, boundaryReview } from '../utils/reportQueries.js';
+import { planAttendance } from '../utils/attendancePlanner.js';
 
 // @desc    Mark attendance by scanning QR code
 // @route   POST /api/attendance/mark
@@ -134,5 +135,28 @@ export const getAttendanceReport = async (req, res) => {
   } catch (error) {
     console.error('Teacher report failed', { code: error.code || error.name });
     res.status(error.status || 500).json({ success: false, message: error.status === 400 ? 'Invalid report filters' : 'Error generating attendance report' });
+  }
+};
+
+export const getAttendancePlanner = async (req, res) => {
+  try {
+    // Client-supplied identities/counts never establish the historical input.
+    const report = await studentReport(req.user, req.user, { subject: req.query.subject, limit: '1' });
+    // A subject filter cannot classify orphaned or unknown historical enrollment.
+    // Conservatively withhold advice if the student's unfiltered history has gaps.
+    const baseline = req.query.subject ? await studentReport(req.user, req.user, { limit: '1' }) : report;
+    const coverage = { ...report.coverage,
+      hasUnknownHistory: report.coverage.hasUnknownHistory || baseline.coverage.hasUnknownHistory };
+    const forecast = planAttendance({ attended: report.statistics.attendedClasses,
+      total: report.statistics.totalClasses, targetPercent: req.query.targetPercent,
+      remainingClasses: req.query.remainingClasses, hasUnknownHistory: coverage.hasUnknownHistory });
+    res.set('Cache-Control', 'no-store').json({ success: true, data: { forecast, coverage,
+      assumptions: ['Completed eligible lectures only', 'Present and late count as attended',
+        'The remaining-class count is your hypothetical scenario, not a verified schedule',
+        'Forecast only; follow your institution\'s attendance rules'] } });
+  } catch (error) {
+    console.error('Attendance planner failed', { code: error.code || error.name });
+    res.status(error.status || 500).json({ success: false,
+      message: error.status === 400 ? 'Enter a valid target, subject and whole remaining-class count' : 'Unable to calculate attendance forecast' });
   }
 };

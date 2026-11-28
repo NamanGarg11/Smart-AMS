@@ -40,8 +40,9 @@ export const lectureApi = {
 
 // Attendance API
 export const attendanceApi = {
+  getPlanner: (params: QueryParams, signal?: AbortSignal) => api.get('/api/attendance/planner', { params, signal }),
   mark: (qrData: string) => api.post('/api/attendance/mark', { qrData }),
-  getStudentHistory: (params?: QueryParams) => api.get('/api/attendance/student', { params }),
+  getStudentHistory: (params?: QueryParams, signal?: AbortSignal) => api.get('/api/attendance/student', { params, signal }),
   getLectureAttendance: (lectureId: string) => api.get(`/api/attendance/lecture/${lectureId}`),
   getReport: (params?: QueryParams) => api.get('/api/attendance/report', { params }),
 };

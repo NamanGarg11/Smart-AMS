@@ -3,7 +3,8 @@ import {
   markAttendance,
   getStudentAttendance,
   getLectureAttendance,
-  getAttendanceReport
+  getAttendanceReport,
+  getAttendancePlanner
 } from '../controllers/attendanceController.js';
 import { 
   authenticateToken, 
@@ -38,6 +39,7 @@ const validateAttendanceMarking = [
 // @desc    Mark attendance by scanning QR code
 // @access  Private (Students only)
 router.post('/mark', authorizeRole('student'), validateAttendanceMarking, markAttendance);
+router.get('/planner', authorizeRole('student'), getAttendancePlanner);
 
 // @route   GET /api/attendance/student
 // @desc    Get current student's attendance

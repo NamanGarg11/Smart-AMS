@@ -26,7 +26,7 @@ Run `npm run dev` in each application directory. The frontend defaults to port 3
 
 ## Checks
 
-Report APIs use completed lectures with frozen eligible rosters; present + late count as attended. Legacy/orphan records remain visible with coverage warnings; unknown teacher denominators return null. See [the report contract and verification](docs/verification/M2-REPORTS.md). `npm run audit:boundaries` in the backend produces read-only aggregate review counts without changing attendance. Report UI coverage and the deterministic planner remain the next slice.
+Report APIs use completed lectures with frozen eligible rosters; present + late count as attended. Legacy/orphan records remain visible with coverage warnings; unknown teacher denominators return null. See [the report contract and verification](docs/verification/M2-REPORTS.md). `npm run audit:boundaries` in the backend produces read-only aggregate review counts without changing attendance. The student dashboard now includes the deterministic “Can I skip?” planner; report pages show coverage warnings and history pagination. [Planner/UI verification](docs/verification/AI1-PLANNER.md) records the remaining limits.
 
 From `smart-attendance-backend`:
 
@@ -45,7 +45,7 @@ npm test
 npm run build
 ```
 
-The small frontend test suite covers error-message handling; it is not a browser or camera test suite. Production builds enforce TypeScript and ESLint checks. The current `next/font` setup fetches Google font assets during a clean build, so that build needs network access. Existing non-blocking lint warnings and remaining milestone work are recorded in the [initial M1 verification record](docs/verification/M1-INITIAL.md).
+The small unit suite covers error-message handling. For Chromium UI smoke checks, install its browser with `npx playwright install chromium`, then run `npm run test:browser`. Browser checks use synthetic intercepted API fixtures, not real student data or camera hardware. Production builds enforce TypeScript and ESLint checks. The current `next/font` setup fetches Google font assets during a clean build, so that build needs network access. Existing non-blocking lint warnings and remaining milestone work are recorded in the [initial M1 verification record](docs/verification/M1-INITIAL.md).
 
 These checks do not establish support for 1,000 users, full feature parity, live-data readiness, or publication rights. Those gates remain in the roadmap.
 
@@ -59,7 +59,7 @@ Run this before any new unique index migration and before deploying the transact
 
 Lecture `presentStudents` and QR `scannedCount` now derive from Attendance. Stored legacy counters/scan arrays are retained for compatibility/history and are no longer updated by scans; counter mismatch findings can therefore be expected after this change and are not a reason to backfill them on every scan.
 
-The current continuation is recorded in [M1-SCANS.md](docs/verification/M1-SCANS.md), including dependency audit findings. The recommended Q1/Q2/Q4 defaults are approved in [the decision log](PLAN.md#seven-decision-groups). Reports, the planner, browser-session cutover and the token redesign have not been implemented. Named institutional reviewers and external deployment/permission details remain open.
+Implementation evidence is in [the roadmap](PLAN.md#decision-log): signed QR slots/lifecycle, frozen-roster report APIs, report UI and the deterministic planner are delivered. The selected browser-session cutover and audited teacher overrides remain next; full milestones and release gates are still open. Named institutional reviewers and external deployment/permission details remain unresolved. Existing dependency audit findings are recorded in [M1-SCANS.md](docs/verification/M1-SCANS.md).
 
 ## Availability and shutdown
 

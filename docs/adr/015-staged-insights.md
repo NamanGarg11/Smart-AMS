@@ -1,6 +1,6 @@
 # ADR-015: staged AI insights, outside attendance decisions
 
-Status: Proposed.
+Status: AI-1 deterministic planner implemented and verified ([evidence](../verification/AI1-PLANNER.md)); AI-2 and later stages remain proposed.
 
 Accountable owner: Product/teacher reviewer and feature engineer — unassigned; actual delivery assignee must be confirmed.
 

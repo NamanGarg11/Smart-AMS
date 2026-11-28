@@ -181,4 +181,46 @@ describe('roster-backed reports', { concurrency: false }, () => {
     assert.match(JSON.stringify(after.queryPlanner.winningPlan), /IXSCAN/);
     assert.equal(after.executionStats.nReturned, 1);
   });
+
+  test('planner uses authenticated full-scope counts and reflects current corrections', async () => {
+    const lessons = await Promise.all(Array.from({ length: 4 }, () => lecture()));
+    for (const l of lessons.slice(0, 3)) await record(l);
+    const request = path => f.request(path, { user: f.student });
+    let result = await request('/api/attendance/planner?targetPercent=75');
+    assert.equal(result.status, 200);
+    assert.equal(result.body.data.forecast.totalClasses, 4);
+    assert.equal(result.body.data.forecast.maxAdditionalMisses, 0);
+    await Attendance.updateOne({ lectureId: lessons[0]._id }, { status: 'absent', markedBy: 'TEACHER' });
+    result = await request('/api/attendance/planner?targetPercent=75&remainingClasses=1&studentId=' + f.otherStudent._id);
+    assert.equal(result.body.data.forecast.attendedClasses, 2);
+    assert.equal(result.body.data.forecast.recoveryClasses, 4);
+    assert.equal(result.body.data.forecast.canReachTargetWithinScenario, false);
+    assert.equal((await f.request('/api/attendance/planner?targetPercent=75')).status, 403);
+    assert.equal((await request('/api/attendance/planner?targetPercent=101')).status, 400);
+  });
+
+  test('planner withholds advice for unknown historical rosters and does not count cancelled or scheduled classes', async () => {
+    await record(await lecture());
+    await lecture({ status: 'cancelled' });
+    await lecture({ status: 'scheduled' });
+    let result = await f.request('/api/attendance/planner?targetPercent=75', { user: f.student });
+    assert.equal(result.body.data.forecast.totalClasses, 1);
+    assert.equal(result.body.data.forecast.maxAdditionalMisses, 0);
+    await record(await f.lecture({ status: 'completed' }));
+    result = await f.request('/api/attendance/planner?targetPercent=75', { user: f.student });
+    assert.equal(result.body.data.forecast.status, 'incomplete_history');
+    assert.equal(result.body.data.forecast.maxAdditionalMisses, null);
+    assert.equal(result.body.data.coverage.hasUnknownHistory, true);
+  });
+
+  test('a subject scenario cannot hide unclassified orphan history', async () => {
+    await record(await lecture({ subject: 'Physics' }));
+    const old = await lecture({ subject: 'Unknown historical subject' });
+    await record(old);
+    await old.deleteOne();
+    const result = await f.request('/api/attendance/planner?targetPercent=75&subject=Physics', { user: f.student });
+    assert.equal(result.status, 200);
+    assert.equal(result.body.data.forecast.status, 'incomplete_history');
+    assert.equal(result.body.data.forecast.maxAdditionalMisses, null);
+  });
 });

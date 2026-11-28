@@ -35,29 +35,33 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 
 ## Phase 3 — single-insert scans, idempotency and derived QR (M1)
 
-- [ ] QR/Stop policy approved 2026-11-28; implement versioned HMAC/token DTO mapping without per-rotation DB writes. Pin protocol at session start and keep the display route/body shape compatible.
-- [ ] Add acceptedAt/slot/source metadata (acceptedAt/source/legacy protocol delivered; slot metadata awaits protocol implementation); retain the natural student/lecture unique index; remove redundant scan-array/counter writes only when compatible read DTOs derive their fields. Retain stoppedAt evidence beyond payload cleanup.
+- [x] QR/Stop policy approved 2026-11-28; implement versioned HMAC/token DTO mapping without per-rotation DB writes. Pin protocol at session start and keep the display route/body shape compatible.
+- [x] Add acceptedAt/slot/source metadata and signed-protocol/key evidence; retain the natural student/lecture unique index; remove redundant scan-array/counter writes only when compatible read DTOs derive their fields. Retain stoppedAt evidence beyond payload cleanup.
 - [x] Return the existing authorized attendance record on duplicate attempts, including a lost-response retry after QR expiry; map concurrent unique-index conflicts to the same result without overwriting corrections.
 - [ ] Make start/stop/expiry idempotent with bounded reconciliation and one-active-session constraints. Compare validation/insertion times against retained Stop evidence; flag uncertain boundary cases under the agreed rule.
 
-**Delivered independent slice:** legacy UUID scans now make one insert with no session-array/counter update; lecture/QR readers derive compatible counts. [Verification and deployment preflight](verification/M1-SCANS.md). This does not complete Phase 3: the HMAC protocol and Stop/lifecycle guarantees still need implementation under the approved Q2 defaults.
+**Delivered independent slice:** legacy UUID scans now make one insert with no session-array/counter update; lecture/QR readers derive compatible counts. [Verification and deployment preflight](verification/M1-SCANS.md). The [signed QR/lifecycle slice](verification/M1-QR.md) and [report boundary review](verification/M2-REPORTS.md) also implement signed slots, pinned keys, idempotent lifecycle, frozen rosters, retained terminal evidence and advisory boundary flags. Phase 3 acceptance still needs the wider two-replica/clock/load matrix; no strict commit ordering is claimed.
 
 **References:** ADR-004/005, Node crypto, Mongo atomicity/uniqueness, current QR payload and Attendance schema. **Verify:** parallel duplicate attempts, lost response followed by expired QR, foreign student/lecture scope, malformed/wrong/future slots, slot boundaries and skew, start/stop races, session end, reload/display, two replicas and payload TTL. Assert one Attendance insert and **zero scan/session-rotation shared-state updates** on the normal path. **Guard/rollback:** no claim that read-only transactions enforce strict Stop ordering; retain old protocol support only for bounded active sessions, never leak signing keys or lose terminal evidence.
 
 ## Phase 4 — correct reports and indexed reads (M2)
 
-- [ ] Apply Q4 defaults approved 2026-11-28; correct aggregate-array handling, ObjectId pipeline casting, zero/late results and eligibility calculations.
+- [x] Apply Q4 defaults approved 2026-11-28; correct aggregate-array handling, ObjectId pipeline casting, zero/late results and eligibility calculations.
 - [ ] Filter before pagination/count/statistics; consistent totals across all pages, stable sorts, bounded literal search/date ranges and authoritative full-scope dashboard aggregates.
 - [ ] Inspect real indexes/data, use projections/lean reads where virtuals are explicitly mapped, replace repeated array joins, and preserve deleted-parent history.
 - [ ] Candidate indexes: Attendance student+markedAt+ID, lecture+status; teacher/cohort lecture date+ID; eligible roster; one-active QR. Add unique lecture keys only after intended day/scope and duplicate audit are agreed.
+
+**Delivered slices:** [report API/index/coverage evidence](verification/M2-REPORTS.md) and [report presentation/planner evidence](verification/AI1-PLANNER.md). Live-data/index migration, broader teacher-dashboard aggregates and capacity measurements remain open.
 
 **References:** ADR-004/010, backend attendance/lecture controllers and schema indexes, Mongoose lean docs. **Verify:** fixture-oracle reports, all-present/mixed/no-roster/multi-page/deleted/midnight cases; before/after explain/latency evidence. **Guard/rollback:** named reversible index migrations; no destructive sync at startup, guessed historical enrollment or cache hiding wrong results.
 
 ## Phase 5 — deterministic “Can I skip?” planner (immediately after M2 reports)
 
-- [ ] Use the corrected report contract and approved denominator/late policy to compute the threshold forecast with exact arithmetic.
-- [ ] Handle no history, threshold=100%, impossible recovery, unknown schedules, cancelled/future lectures and teacher corrections.
-- [ ] Ship a clear student forecast UI with deterministic explanations; an external model and event/outbox infrastructure are unnecessary.
+- [x] Use the corrected report contract and approved denominator/late policy to compute the threshold forecast with exact arithmetic.
+- [x] Handle no history, threshold=100%, impossible recovery, unknown schedules, cancelled/future lectures and teacher corrections.
+- [x] Ship a clear student forecast UI with deterministic explanations; an external model and event/outbox infrastructure are unnecessary.
+
+**Delivered:** [Planner and report presentation verification](verification/AI1-PLANNER.md). Full M2 and later release gates remain separate.
 
 **References:** [ADR-015](adr/015-staged-insights.md) and correct-report fixtures from Phase 4. **Verify:** hand-derived boundary fixtures and current-user scope; the UI must distinguish forecast from permission. **Guard/rollback:** no changed attendance decision or provider dependency; optional LLM explanation remains a later independent flag.
 

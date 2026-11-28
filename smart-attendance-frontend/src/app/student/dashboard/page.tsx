@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { lectureApi, attendanceApi } from '@/lib/api';
 import { Lecture, AttendanceRecord } from '@/types';
+import { AttendancePlanner } from '@/components/student/AttendancePlanner';
+import { ReportCoverageNotice } from '@/components/student/ReportCoverageNotice';
 
 export default function StudentDashboard() {
   const { user } = useAuth();
@@ -17,6 +19,7 @@ export default function StudentDashboard() {
     attendancePercentage: 0
   });
   const [isLoading, setIsLoading] = useState(true);
+  const [unknownHistory, setUnknownHistory] = useState(false);
 
   useEffect(() => {
     fetchDashboardData();
@@ -35,10 +38,11 @@ export default function StudentDashboard() {
       
       // Set stats from attendance response
       if (attendanceResponse.data.data.statistics) {
-        const { totalClasses, presentClasses, attendancePercentage } = attendanceResponse.data.data.statistics;
+        const { totalClasses, attendedClasses, attendancePercentage } = attendanceResponse.data.data.statistics;
+        setUnknownHistory(Boolean(attendanceResponse.data.data.coverage?.hasUnknownHistory));
         setStats({
           totalLectures: totalClasses,
-          attendedLectures: presentClasses,
+          attendedLectures: attendedClasses,
           attendancePercentage
         });
       }
@@ -69,6 +73,7 @@ export default function StudentDashboard() {
             </div>
           </div>
 
+          <ReportCoverageNotice unknown={unknownHistory} />
           {/* Stats Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
             <div className="bg-white overflow-hidden shadow rounded-lg">
@@ -82,7 +87,7 @@ export default function StudentDashboard() {
                   <div className="ml-5 w-0 flex-1">
                     <dl>
                       <dt className="text-sm font-medium text-gray-500 truncate">
-                        Total Lectures
+                        Completed eligible lectures
                       </dt>
                       <dd className="text-lg font-medium text-gray-900">
                         {isLoading ? '...' : stats.totalLectures}
@@ -104,7 +109,7 @@ export default function StudentDashboard() {
                   <div className="ml-5 w-0 flex-1">
                     <dl>
                       <dt className="text-sm font-medium text-gray-500 truncate">
-                        Attended
+                        Attended (present + late)
                       </dt>
                       <dd className="text-lg font-medium text-gray-900">
                         {isLoading ? '...' : stats.attendedLectures}
@@ -141,6 +146,7 @@ export default function StudentDashboard() {
             </div>
           </div>
 
+          <AttendancePlanner />
           {/* Quick Actions */}
           <div className="bg-white shadow rounded-lg mb-8">
             <div className="px-4 py-5 sm:p-6">

@@ -20,6 +20,7 @@ interface AttendanceRecord {
   status: 'present' | 'absent' | 'late';
   markedAt: string | null;
   markedBy: string | null;
+  boundaryReview?: 'clear' | 'needs_review' | 'unavailable' | 'not_applicable';
 }
 
 interface AttendanceData {
@@ -35,12 +36,13 @@ interface AttendanceData {
   };
   attendance: AttendanceRecord[];
   statistics: {
-    totalStudents: number;
+    totalStudents: number | null;
     presentCount: number;
-    absentCount: number;
+    absentCount: number | null;
     lateCount: number;
-    attendancePercentage: number;
+    attendancePercentage: number | null;
   };
+  coverage?: { roster: 'frozen' | 'unknown'; boundaryReviewCount: number };
 }
 
 export default function LectureAttendancePage() {
@@ -201,9 +203,15 @@ export default function LectureAttendancePage() {
           </div>
 
           {/* Statistics Cards */}
+          {attendanceData.coverage?.roster === 'unknown' && <p className="mb-5 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+            Historical roster is unknown. Absences and the attendance rate cannot be calculated.
+          </p>}
+          {Boolean(attendanceData.coverage?.boundaryReviewCount) && <p className="mb-5 text-sm text-amber-800">
+            Some attendance timing needs review. No attendance status has been changed.
+          </p>}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mb-8">
             <div className="bg-white p-6 rounded-lg shadow text-center">
-              <div className="text-2xl font-bold text-blue-600">{attendanceData.statistics.totalStudents}</div>
+              <div className="text-2xl font-bold text-blue-600">{attendanceData.statistics.totalStudents ?? 'Unknown'}</div>
               <div className="text-gray-600">Total Students</div>
             </div>
             <div className="bg-white p-6 rounded-lg shadow text-center">
@@ -211,11 +219,11 @@ export default function LectureAttendancePage() {
               <div className="text-gray-600">Present</div>
             </div>
             <div className="bg-white p-6 rounded-lg shadow text-center">
-              <div className="text-2xl font-bold text-red-600">{attendanceData.statistics.absentCount}</div>
+              <div className="text-2xl font-bold text-red-600">{attendanceData.statistics.absentCount ?? 'Unknown'}</div>
               <div className="text-gray-600">Absent</div>
             </div>
             <div className="bg-white p-6 rounded-lg shadow text-center">
-              <div className="text-2xl font-bold text-purple-600">{attendanceData.statistics.attendancePercentage}%</div>
+              <div className="text-2xl font-bold text-purple-600">{attendanceData.statistics.attendancePercentage === null ? 'Unknown' : `${attendanceData.statistics.attendancePercentage}%`}</div>
               <div className="text-gray-600">Attendance Rate</div>
             </div>
           </div>
@@ -232,7 +240,7 @@ export default function LectureAttendancePage() {
                       onChange={(e) => setFilter(e.target.value as typeof filter)}
                       className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                     >
-                      <option value="all">All Students ({attendanceData.statistics.totalStudents})</option>
+                      <option value="all">All Students ({attendanceData.statistics.totalStudents ?? 'unknown roster'})</option>
                       <option value="present">Present ({attendanceData.statistics.presentCount})</option>
                       <option value="absent">Absent ({attendanceData.statistics.absentCount})</option>
                       <option value="late">Late ({attendanceData.statistics.lateCount})</option>
@@ -319,6 +327,7 @@ export default function LectureAttendancePage() {
                             {record.status === 'late' && '⚠️'} 
                             {record.status === 'absent' && '❌'} 
                             {record.status.toUpperCase()}
+                            {record.boundaryReview === 'needs_review' && <span className="ml-2">Timing needs review</span>}
                           </span>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
