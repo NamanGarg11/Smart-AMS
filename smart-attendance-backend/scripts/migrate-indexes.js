@@ -34,6 +34,9 @@ export async function migrateIndexes(db, { apply = false } = {}) {
     name: 'qr_one_active_lecture', unique: true, partialFilterExpression: { isActive: true },
   });
   await db.collection('qrsessions').createIndex({ endTime: 1 }, { expireAfterSeconds: 7200 });
+  await db.collection('lectures').createIndex({ 'roster.studentId': 1, status: 1, date: -1, _id: -1 }, { name: 'roster_student_completed_date' });
+  await db.collection('lectures').createIndex({ teacherId: 1, status: 1, date: -1, _id: -1 }, { name: 'teacher_completed_date' });
+  await db.collection('attendances').createIndex({ lectureId: 1, status: 1 }, { name: 'lecture_status' });
   return { ...result, applied: true };
 }
 

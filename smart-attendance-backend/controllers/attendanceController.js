@@ -1,6 +1,8 @@
 import { Attendance, Lecture, User } from '../models/index.js';
 import { parseQRData, validateQRScan } from '../utils/qrGenerator.js';
 import { isEligibleStudent } from '../utils/sessionLifecycle.js';
+import SessionEvidence from '../models/SessionEvidence.js';
+import { studentReport, teacherReport, boundaryReview } from '../utils/reportQueries.js';
 
 // @desc    Mark attendance by scanning QR code
 // @route   POST /api/attendance/mark
@@ -68,317 +70,69 @@ export const markAttendance = async (req, res) => {
 
   } catch (error) {
     console.error('Mark attendance failed', { code: error.code || error.name });
-    res.status(500).json({
+    res.status(error.code === 'QR_VALIDATION_STALE' ? 400 : 500).json({
       success: false,
-      message: 'Error marking attendance'
+      message: error.code === 'QR_VALIDATION_STALE' ? 'QR validation expired; scan the latest code' : 'Error marking attendance'
     });
   }
 };
 
-// @desc    Get student's attendance history
-// @route   GET /api/attendance/student/:studentId?
-// @access  Private
+// Reports preserve familiar response fields; coverage describes historical roster gaps.
 export const getStudentAttendance = async (req, res) => {
   try {
-    let targetStudentId;
-
-    // If studentId provided in params (for teachers/admin)
-    if (req.params.studentId) {
-      if (req.user.role !== 'teacher') {
-        return res.status(403).json({
-          success: false,
-          message: 'Access denied. Only teachers can view other students attendance'
-        });
-      }
-      targetStudentId = req.params.studentId;
-    } else {
-      // Students can only see their own attendance
-      if (req.user.role !== 'student') {
-        return res.status(403).json({
-          success: false,
-          message: 'Student ID required for non-student users'
-        });
-      }
-      targetStudentId = req.user._id;
-    }
-
-    const { page = 1, limit = 10, startDate, endDate, subject } = req.query;
-
-    // Build filter
-    let filter = { studentId: targetStudentId };
-    
-    if (startDate && endDate) {
-      filter.markedAt = {
-        $gte: new Date(startDate),
-        $lte: new Date(endDate)
-      };
-    }
-
-    // Get attendance records with pagination
-    const attendanceQuery = Attendance.find(filter)
-      .populate('lectureId', 'subject date startTime endTime')
-      .sort({ markedAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
-
-    if (subject) {
-      attendanceQuery.populate({
-        path: 'lectureId',
-        match: { subject: new RegExp(subject, 'i') }
-      });
-    }
-
-    const attendance = await attendanceQuery;
-    const total = await Attendance.countDocuments(filter);
-
-    // Filter out records where lecture doesn't match subject filter
-    const filteredAttendance = attendance.filter(record => record.lectureId);
-
-    // Calculate attendance statistics
-    const stats = await Attendance.aggregate([
-      { $match: filter },
-      {
-        $group: {
-          _id: null,
-          totalClasses: { $sum: 1 },
-          presentClasses: {
-            $sum: { $cond: [{ $eq: ['$status', 'present'] }, 1, 0] }
-          },
-          lateClasses: {
-            $sum: { $cond: [{ $eq: ['$status', 'late'] }, 1, 0] }
-          }
-        }
-      }
-    ]);
-
-    const statistics = stats || { totalClasses: 0, presentClasses: 0, lateClasses: 0 };
-    const attendancePercentage = statistics.totalClasses > 0 
-      ? Math.round((statistics.presentClasses / statistics.totalClasses) * 100) 
-      : 0;
-
-    res.json({
-      success: true,
-      data: {
-        attendance: filteredAttendance,
-        statistics: {
-          ...statistics,
-          attendancePercentage,
-          absentClasses: statistics.totalClasses - statistics.presentClasses - statistics.lateClasses
-        },
-        pagination: {
-          current: page,
-          pages: Math.ceil(total / limit),
-          total: filteredAttendance.length
-        }
-      }
-    });
-
+    const target = req.params.studentId ? await User.findById(req.params.studentId).select('class section').lean() : req.user;
+    const data = await studentReport(req.user, target || { _id: req.params.studentId }, req.query);
+    res.set('Cache-Control', 'no-store').json({ success: true, data });
   } catch (error) {
-    console.error('Get student attendance error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error fetching attendance records'
-    });
+    console.error('Student report failed', { code: error.code || error.name });
+    res.status(error.status || 500).json({ success: false, message: error.status === 400 ? 'Invalid report filters' : 'Error fetching attendance records' });
   }
 };
 
-// @desc    Get attendance for a specific lecture
-// @route   GET /api/attendance/lecture/:lectureId
-// @access  Private (Teachers only)
 export const getLectureAttendance = async (req, res) => {
   try {
-    const { lectureId } = req.params;
-
-    // Get lecture details
-    const lecture = await Lecture.findById(lectureId);
-    
-    if (!lecture) {
-      return res.status(404).json({
-        success: false,
-        message: 'Lecture not found'
-      });
-    }
-
-    // Check if teacher owns this lecture
-    if (req.user.role === 'teacher' && lecture.teacherId.toString() !== req.user._id.toString()) {
-      return res.status(403).json({
-        success: false,
-        message: 'Access denied'
-      });
-    }
-
-    // Get all students in this class/section
-    const classStudents = await User.find({
-      role: 'student',
-      class: lecture.class,
-      section: lecture.section,
-      isActive: true
-    }).select('name employeeId email');
-
-    // Get attendance records for this lecture
-    const attendanceRecords = await Attendance.find({ lectureId })
-      .populate('studentId', 'name employeeId email');
-
-    // Create attendance map
-    const attendanceMap = {};
-    attendanceRecords.forEach(record => {
-      attendanceMap[record.studentId._id.toString()] = record;
+    const lecture = await Lecture.findById(req.params.lectureId);
+    if (!lecture) return res.status(404).json({ success: false, message: 'Lecture not found' });
+    if (!lecture.teacherId.equals(req.user._id)) return res.status(403).json({ success: false, message: 'Access denied' });
+    const records = await Attendance.find({ lectureId: lecture._id }).lean();
+    const evidence = await SessionEvidence.find({ _id: { $in: records.map(row => row.qrSessionId) } }).lean();
+    const bySession = new Map(evidence.map(row => [row._id, row]));
+    const byStudent = new Map(records.map(row => [row.studentId.toString(), row]));
+    const known = Boolean(lecture.rosterFrozenAt);
+    const roster = known ? lecture.roster : records.map(row => ({ studentId: row.studentId,
+      name: row.studentName, employeeId: row.studentEmployeeId, email: null }));
+    const attendance = roster.map(student => {
+      const record = byStudent.get(student.studentId.toString());
+      return { student: { id: student.studentId, name: student.name, employeeId: student.employeeId, email: student.email },
+        status: record?.status || 'absent', markedAt: record?.markedAt || null, markedBy: record?.markedBy || null,
+        boundaryReview: boundaryReview(record, bySession.get(record?.qrSessionId)) };
     });
-
-    // Build complete attendance list
-    const completeAttendance = classStudents.map(student => {
-      const attendance = attendanceMap[student._id.toString()];
-      return {
-        student: {
-          id: student._id,
-          name: student.name,
-          employeeId: student.employeeId,
-          email: student.email
-        },
-        status: attendance ? attendance.status : 'absent',
-        markedAt: attendance ? attendance.markedAt : null,
-        markedBy: attendance ? attendance.markedBy : null
-      };
-    });
-
-    // Calculate statistics
-    const presentCount = completeAttendance.filter(a => a.status === 'present').length;
-    const absentCount = completeAttendance.filter(a => a.status === 'absent').length;
-    const lateCount = completeAttendance.filter(a => a.status === 'late').length;
-    const totalStudents = completeAttendance.length;
-
-    res.json({
-      success: true,
-      data: {
-        lecture: {
-          id: lecture._id,
-          lectureName: lecture.lectureName,
-          subject: lecture.subject,
-          class: lecture.class,
-          section: lecture.section,
-          date: lecture.date,
-          startTime: lecture.startTime,
-          endTime: lecture.endTime
-        },
-        attendance: completeAttendance,
-        statistics: {
-          totalStudents,
-          presentCount,
-          absentCount,
-          lateCount,
-          attendancePercentage: totalStudents > 0 ? Math.round((presentCount / totalStudents) * 100) : 0
-        }
-      }
-    });
-
+    const presentCount = attendance.filter(row => row.status === 'present').length;
+    const lateCount = attendance.filter(row => row.status === 'late').length;
+    const totalStudents = known ? roster.length : null;
+    const statistics = { totalStudents, presentCount, lateCount, attendedCount: presentCount + lateCount,
+      absentCount: known ? attendance.filter(row => row.status === 'absent').length : null,
+      attendancePercentage: known ? roster.length ? Math.round((presentCount + lateCount) / roster.length * 100) : 0 : null };
+    const eligible = new Set(roster.map(row => row.studentId.toString()));
+    res.set('Cache-Control', 'no-store').json({ success: true, data: {
+      lecture: { id: lecture._id, lectureName: lecture.lectureName, subject: lecture.subject, class: lecture.class,
+        section: lecture.section, date: lecture.date, startTime: lecture.startTime, endTime: lecture.endTime, deletedAt: lecture.deletedAt },
+      attendance, statistics, coverage: { roster: known ? 'frozen' : 'unknown',
+        unexpectedAttendanceRows: records.filter(row => !eligible.has(row.studentId.toString())).length,
+        boundaryReviewCount: attendance.filter(row => row.boundaryReview === 'needs_review').length },
+    } });
   } catch (error) {
-    console.error('Get lecture attendance error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error fetching lecture attendance'
-    });
+    console.error('Lecture roster failed', { code: error.code || error.name });
+    res.status(500).json({ success: false, message: 'Error fetching lecture attendance' });
   }
 };
 
-// @desc    Get attendance report for teacher's classes
-// @route   GET /api/attendance/report
-// @access  Private (Teachers only)
 export const getAttendanceReport = async (req, res) => {
   try {
-    const { startDate, endDate, class: filterClass, section: filterSection, subject } = req.query;
-
-    // Build filter for teacher's lectures
-    let lectureFilter = { teacherId: req.user._id };
-    
-    if (startDate && endDate) {
-      lectureFilter.date = {
-        $gte: new Date(startDate),
-        $lte: new Date(endDate)
-      };
-    }
-    
-    if (filterClass) lectureFilter.class = filterClass;
-    if (filterSection) lectureFilter.section = filterSection;
-    if (subject) lectureFilter.subject = new RegExp(subject, 'i');
-
-    // Get teacher's lectures
-    const lectures = await Lecture.find(lectureFilter).select('_id lectureName subject class section date');
-    const lectureIds = lectures.map(l => l._id);
-
-    if (lectureIds.length === 0) {
-      return res.json({
-        success: true,
-        data: {
-          report: [],
-          summary: {
-            totalLectures: 0,
-            totalStudents: 0,
-            averageAttendance: 0
-          }
-        }
-      });
-    }
-
-    // Get attendance data
-    const attendanceData = await Attendance.aggregate([
-      { $match: { lectureId: { $in: lectureIds } } },
-      {
-        $group: {
-          _id: '$lectureId',
-          totalPresent: { $sum: { $cond: [{ $eq: ['$status', 'present'] }, 1, 0] } },
-          totalLate: { $sum: { $cond: [{ $eq: ['$status', 'late'] }, 1, 0] } },
-          totalAttendance: { $sum: 1 }
-        }
-      }
-    ]);
-
-    // Create report
-    const report = lectures.map(lecture => {
-      const attendance = attendanceData.find(a => a._id.toString() === lecture._id.toString()) || 
-        { totalPresent: 0, totalLate: 0, totalAttendance: 0 };
-      
-      return {
-        lecture: {
-          id: lecture._id,
-          name: lecture.lectureName,
-          subject: lecture.subject,
-          class: lecture.class,
-          section: lecture.section,
-          date: lecture.date
-        },
-        attendance: {
-          present: attendance.totalPresent,
-          late: attendance.totalLate,
-          absent: 0, // Will be calculated based on class size
-          total: attendance.totalAttendance,
-          percentage: attendance.totalAttendance > 0 ? 
-            Math.round((attendance.totalPresent / attendance.totalAttendance) * 100) : 0
-        }
-      };
-    });
-
-    // Calculate summary
-    const summary = {
-      totalLectures: lectures.length,
-      totalStudents: attendanceData.reduce((sum, a) => sum + a.totalAttendance, 0),
-      averageAttendance: attendanceData.length > 0 ?
-        Math.round(attendanceData.reduce((sum, a) => 
-          sum + (a.totalPresent / (a.totalAttendance || 1) * 100), 0) / attendanceData.length) : 0
-    };
-
-    res.json({
-      success: true,
-      data: {
-        report,
-        summary
-      }
-    });
-
+    const data = await teacherReport(req.user, req.query);
+    res.set('Cache-Control', 'no-store').json({ success: true, data });
   } catch (error) {
-    console.error('Get attendance report error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error generating attendance report'
-    });
+    console.error('Teacher report failed', { code: error.code || error.name });
+    res.status(error.status || 500).json({ success: false, message: error.status === 400 ? 'Invalid report filters' : 'Error generating attendance report' });
   }
 };

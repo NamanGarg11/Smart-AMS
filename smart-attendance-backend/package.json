@@ -9,6 +9,7 @@
     "dev": "nodemon server.js",
     "test": "node --test test/*.test.js",
     "audit:data": "node scripts/audit-data.js",
+    "audit:boundaries": "node scripts/audit-boundaries.js",
     "migrate:indexes": "node scripts/migrate-indexes.js",
     "reconcile:sessions": "node scripts/reconcile-sessions.js"
   },

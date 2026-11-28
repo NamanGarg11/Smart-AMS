@@ -13,6 +13,10 @@ import { body } from 'express-validator';
 import { handleValidationErrors } from '../middleware/validation.js';
 
 const router = express.Router();
+for (const param of ['studentId', 'lectureId']) router.param(param, (req, res, next, value) => {
+  if (!/^[0-9a-f]{24}$/i.test(value)) return res.status(400).json({ success: false, message: 'Invalid resource ID' });
+  next();
+});
 
 // All routes require authentication
 router.use(authenticateToken);

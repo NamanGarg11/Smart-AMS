@@ -67,6 +67,8 @@ const attendanceSchema = new mongoose.Schema({
   },
   // Additive metadata: historical rows remain readable without a backfill.
   acceptedAt: Date,
+  writePreparedAt: Date,
+  validationDelayMs: Number,
   source: { type: String, enum: ['QR_SCAN'] },
   qrProtocol: { type: String, enum: ['legacy-uuid-v1', 'hmac-v1'] },
   qrKeyId: String,
@@ -96,6 +98,15 @@ const attendanceSchema = new mongoose.Schema({
   
 }, {
   timestamps: true
+});
+
+attendanceSchema.pre('save', function() {
+  if (!this.isNew || this.source !== 'QR_SCAN' || !this.acceptedAt) return;
+  this.writePreparedAt = new Date();
+  this.validationDelayMs = this.writePreparedAt.getTime() - this.acceptedAt.getTime();
+  if (this.validationDelayMs < 0 || this.validationDelayMs > 2000) {
+    throw Object.assign(new Error('QR validation expired before insert'), { code: 'QR_VALIDATION_STALE' });
+  }
 });
 
 // Compound indexes for efficient queries

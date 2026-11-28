@@ -26,6 +26,8 @@ Run `npm run dev` in each application directory. The frontend defaults to port 3
 
 ## Checks
 
+Report APIs use completed lectures with frozen eligible rosters; present + late count as attended. Legacy/orphan records remain visible with coverage warnings; unknown teacher denominators return null. See [the report contract and verification](docs/verification/M2-REPORTS.md). `npm run audit:boundaries` in the backend produces read-only aggregate review counts without changing attendance. Report UI coverage and the deterministic planner remain the next slice.
+
 From `smart-attendance-backend`:
 
 ```sh
