@@ -45,6 +45,9 @@ export const validateUserRegistration = [
     .withMessage('Password must be at least 6 characters long')
     .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
     .withMessage('Password must contain at least one uppercase letter, one lowercase letter, and one number'),
+
+  body('password').custom(value => typeof value === 'string' && Buffer.byteLength(value, 'utf8') <= 72)
+    .withMessage('Password must not exceed 72 UTF-8 bytes'),
     
   body('role')
     .isIn(['teacher', 'student'])
@@ -82,6 +85,9 @@ export const validateUserLogin = [
   body('password')
     .notEmpty()
     .withMessage('Password is required'),
+
+  body('password').custom(value => typeof value === 'string' && Buffer.byteLength(value, 'utf8') <= 72)
+    .withMessage('Password must not exceed 72 UTF-8 bytes'),
     
   handleValidationErrors
 ];

@@ -4,7 +4,7 @@ const lectureId = 'fixture-lecture';
 const student = { id: 'fixture-student', name: 'Synthetic Student', employeeId: 'S001', email: 'student@example.com' };
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('token', 'synthetic-teacher-token'));
+  await page.route('**/api/auth/csrf', route => route.fulfill({ json: { success: true, data: { csrfToken: 'C'.repeat(43) } } }));
   await page.route('**/api/auth/profile', route => route.fulfill({ json: { success: true, data: { user: {
     id: 'fixture-teacher', name: 'Synthetic Teacher', role: 'teacher', email: 'teacher@example.com', department: 'Science',
   } } } }));

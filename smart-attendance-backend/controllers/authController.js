@@ -1,229 +1,121 @@
-import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
 import { User } from '../models/index.js';
+import AuthSession from '../models/AuthSession.js';
+import { credentialTag, csrfFor, readSession, issueSession, sessionCookie, clearSessionCookie, limitAuthAttempt } from '../utils/browserSessions.js';
+import { reportOptions } from '../utils/reportQueries.js';
 
-// Generate JWT Token
-const generateToken = (userId, role) => {
-  return jwt.sign(
-    { userId, role },
-    process.env.JWT_SECRET,
-    { expiresIn: '7d' } // 7 days expiration
-  );
-};
+const DUMMY_HASH = '$2b$12$SSXSIb.TaghuB5R/JivisuDeNEBSAHab8WAREiN5v4dUsD4a57V2u';
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const userDTO = user => ({ id: user._id, name: user.name, email: user.email, employeeId: user.employeeId,
+  role: user.role, department: user.department, ...(user.role === 'student' ? { class: user.class, section: user.section } : {}),
+  profileImage: user.profileImage, createdAt: user.createdAt });
+function errorResponse(req, res, error) {
+  if (!error.status) console.error('Authentication service failed', { code: error.code || error.name, requestId: req.id });
+  if (error.retryAfter) res.set('Retry-After', String(error.retryAfter));
+  const duplicate = error.code === 11000;
+  res.status(error.status || (duplicate ? 400 : 503)).json({ success: false,
+    message: error.status ? error.message : duplicate ? 'Account already exists' : 'Authentication service temporarily unavailable' });
+}
+function signedIn(req, res, user, issued, status = 200) {
+  sessionCookie(req, res, issued.token, issued.record);
+  res.status(status).json({ success: true, message: status === 201 ? 'Registration successful' : 'Signed in successfully',
+    data: { user: userDTO(user), csrfToken: issued.csrfToken } });
+}
 
-// @desc    Register new user
-// @route   POST /api/auth/register
-// @access  Public
-export const registerUser = async (req, res) => {
+export async function getCsrf(req, res) {
   try {
-    const {
-      name,
-      email,
-      employeeId,
-      password,
-      role,
-      department,
-      class: userClass,
-      section
-    } = req.body;
-
-    // Check if user already exists
-    const existingUser = await User.findOne({
-      $or: [{ email }, { employeeId }]
-    });
-
-    if (existingUser) {
-      return res.status(400).json({
-        success: false,
-        message: 'User with this email or employee ID already exists'
-      });
+    if ((req.get('Origin') && !req.app.locals.auth.allowedOrigins.includes(req.get('Origin'))) || req.get('Sec-Fetch-Site') === 'cross-site') {
+      throw fail(403, 'Request origin is not trusted');
     }
-
-    // Create user object
-    const userData = {
-      name,
-      email,
-      employeeId,
-      password, // Will be hashed by pre-save middleware
-      role,
-      department
-    };
-
-    // Add class and section for students
-    if (role === 'student') {
-      userData.class = userClass;
-      userData.section = section;
+    let context = await readSession(req);
+    if (!context) {
+      const issued = await issueSession();
+      sessionCookie(req, res, issued.token, issued.record);
+      context = issued;
     }
+    res.json({ success: true, data: { csrfToken: csrfFor(context.token) } });
+  } catch (error) { errorResponse(req, res, error); }
+}
 
-    // Create user
-    const user = await User.create(userData);
-
-    // Generate token
-    const token = generateToken(user._id, user.role);
-
-    res.status(201).json({
-      success: true,
-      message: 'User registered successfully',
-      data: {
-        user: {
-          id: user._id,
-          name: user.name,
-          email: user.email,
-          employeeId: user.employeeId,
-          role: user.role,
-          department: user.department,
-          ...(user.role === 'student' && {
-            class: user.class,
-            section: user.section
-          })
-        },
-        token
-      }
+export async function registerUser(req, res) {
+  try {
+    if (req.body.role !== 'student') throw fail(403, 'Teacher accounts are institution-managed. Contact your institution');
+    const { name, email, employeeId, password, department, class: userClass, section } = req.body;
+    await limitAuthAttempt(req, 'register', email);
+    const result = await User.db.transaction(async transaction => {
+      const [user] = await User.create([{ name, email, employeeId, password, role: 'student', department, class: userClass, section }], { session: transaction });
+      const issued = await issueSession(user, req.browserSession, transaction);
+      return { user, issued };
     });
+    signedIn(req, res, result.user, result.issued, 201);
+  } catch (error) { errorResponse(req, res, error); }
+}
 
-  } catch (error) {
-    console.error('Registration error:', error);
-    
-    // Handle duplicate key error
-    if (error.code === 11000) {
-      const field = Object.keys(error.keyValue);
-      return res.status(400).json({
-        success: false,
-        message: `${field} already exists`
-      });
-    }
-
-    res.status(500).json({
-      success: false,
-      message: 'Server error during registration',
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-};
-
-// @desc    Login user
-// @route   POST /api/auth/login
-// @access  Public
-export const loginUser = async (req, res) => {
+export async function loginUser(req, res) {
   try {
     const { email, password } = req.body;
-
-    // Find user by email and include password for comparison
-    const user = await User.findOne({ email }).select('+password');
-
-    if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid email or password'
-      });
-    }
-
-    // Check if user account is active
-    if (!user.isActive) {
-      return res.status(401).json({
-        success: false,
-        message: 'Account is deactivated. Please contact administrator.'
-      });
-    }
-
-    // Verify password
-    const isPasswordCorrect = await user.comparePassword(password);
-
-    if (!isPasswordCorrect) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid email or password'
-      });
-    }
-
-    // Generate token
-    const token = generateToken(user._id, user.role);
-
-    // Update last login (optional)
-    user.lastLogin = new Date();
-    await user.save();
-
-    res.json({
-      success: true,
-      message: 'Login successful',
-      data: {
-        user: {
-          id: user._id,
-          name: user.name,
-          email: user.email,
-          employeeId: user.employeeId,
-          role: user.role,
-          department: user.department,
-          ...(user.role === 'student' && {
-            class: user.class,
-            section: user.section
-          })
-        },
-        token
-      }
+    await limitAuthAttempt(req, 'login', email);
+    const checked = await User.findOne({ email });
+    const valid = await bcrypt.compare(password, checked?.password || DUMMY_HASH);
+    if (!checked || !checked.isActive || !valid) throw fail(401, 'Invalid email or password');
+    const result = await User.db.transaction(async transaction => {
+      const user = await User.findById(checked._id).session(transaction);
+      if (!user?.isActive || credentialTag(user) !== credentialTag(checked)) throw fail(401, 'Invalid email or password');
+      // Serialize login with logout-all; sessions pin the current durable epoch.
+      await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } }, { session: transaction });
+      const issued = await issueSession(user, req.browserSession, transaction);
+      return { user, issued };
     });
+    signedIn(req, res, result.user, result.issued);
+  } catch (error) { errorResponse(req, res, error); }
+}
 
-  } catch (error) {
-    console.error('Login error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error during login',
-      error: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-};
+export function getUserProfile(req, res) {
+  res.json({ success: true, data: { user: userDTO(req.user), csrfToken: csrfFor(req.browserSession.token) } });
+}
 
-// @desc    Get current user profile
-// @route   GET /api/auth/profile
-// @access  Private
-export const getUserProfile = async (req, res) => {
+export async function logoutUser(req, res) {
   try {
-    const user = req.user; // Comes from auth middleware
+    await AuthSession.updateOne({ _id: req.authSession._id, userId: req.user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+    clearSessionCookie(req, res);
+    res.json({ success: true, message: 'Signed out', data: { csrfToken: null } });
+  } catch (error) { errorResponse(req, res, error); }
+}
 
-    res.json({
-      success: true,
-      data: {
-        user: {
-          id: user._id,
-          name: user.name,
-          email: user.email,
-          employeeId: user.employeeId,
-          role: user.role,
-          department: user.department,
-          ...(user.role === 'student' && {
-            class: user.class,
-            section: user.section
-          }),
-          profileImage: user.profileImage,
-          createdAt: user.createdAt
-        }
-      }
-    });
-  } catch (error) {
-    console.error('Profile fetch error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error fetching user profile'
-    });
-  }
-};
-
-// @desc    Logout user (optional - mainly for clearing client-side token)
-// @route   POST /api/auth/logout
-// @access  Private
-export const logoutUser = async (req, res) => {
+export async function logoutAll(req, res) {
   try {
-    // In JWT, logout is typically handled on client-side by removing token
-    // Here we can add token to blacklist if needed
-    
-    res.json({
-      success: true,
-      message: 'Logged out successfully'
+    await User.db.transaction(async transaction => {
+      await User.updateOne({ _id: req.user._id }, { $inc: { sessionVersion: 1 } }, { session: transaction });
+      await AuthSession.updateMany({ userId: req.user._id, revokedAt: null }, { $set: { revokedAt: new Date() } }, { session: transaction });
     });
-  } catch (error) {
-    console.error('Logout error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error during logout'
-    });
-  }
-};
+    clearSessionCookie(req, res);
+    res.json({ success: true, message: 'All sessions signed out', data: { csrfToken: null } });
+  } catch (error) { errorResponse(req, res, error); }
+}
+
+export async function listSessions(req, res) {
+  try {
+    const { page, limit } = reportOptions(req.query);
+    const now = new Date();
+    const filter = { userId: req.user._id, sessionVersion: req.user.sessionVersion || 0, revokedAt: null,
+      credentialTag: credentialTag(req.user), idleExpiresAt: { $gt: now }, absoluteExpiresAt: { $gt: now } };
+    const [rows, total] = await Promise.all([
+      AuthSession.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+      AuthSession.countDocuments(filter),
+    ]);
+    res.json({ success: true, data: { sessions: rows.map(row => ({ id: row.publicId, current: row._id === req.authSession._id,
+      createdAt: row.createdAt, lastSeenAt: row.lastSeenAt, idleExpiresAt: row.idleExpiresAt, absoluteExpiresAt: row.absoluteExpiresAt })),
+      pagination: { current: page, pages: Math.ceil(total / limit), total } } });
+  } catch (error) { errorResponse(req, res, error); }
+}
+
+export async function revokeSession(req, res) {
+  try {
+    const row = await AuthSession.findOneAndUpdate({ publicId: req.params.sessionId, userId: req.user._id, revokedAt: null },
+      { $set: { revokedAt: new Date() } }, { new: true });
+    if (!row) throw fail(404, 'Session not found');
+    const currentSessionRevoked = row._id === req.authSession._id;
+    if (currentSessionRevoked) clearSessionCookie(req, res);
+    res.json({ success: true, data: { currentSessionRevoked, ...(currentSessionRevoked ? { csrfToken: null } : {}) } });
+  } catch (error) { errorResponse(req, res, error); }
+}

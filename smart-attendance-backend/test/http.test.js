@@ -32,12 +32,20 @@ test('development allows local frontend origins with credentials', async () => {
   }
 });
 
-test('production allows only configured origins, including preflights', async () => {
-  const env = { NODE_ENV: 'production', CORS_ORIGINS: 'https://frontend.example.com, https://second.example.com' };
-  const { response } = await request(env, { Origin: 'https://second.example.com', 'Access-Control-Request-Method': 'POST' }, 'OPTIONS');
+test('production allows only its application origin, including preflights', async () => {
+  const env = { NODE_ENV: 'production', APP_ORIGIN: 'https://frontend.example.com', CORS_ORIGINS: 'https://frontend.example.com' };
+  const { response } = await request(env, { Origin: 'https://frontend.example.com', 'Access-Control-Request-Method': 'POST' }, 'OPTIONS');
   assert.equal(response.status, 204);
-  assert.equal(response.headers.get('access-control-allow-origin'), 'https://second.example.com');
+  assert.equal(response.headers.get('access-control-allow-origin'), 'https://frontend.example.com');
   assert.equal(response.headers.get('access-control-allow-credentials'), 'true');
+});
+
+test('production derives CORS from APP_ORIGIN and rejects inconsistent or additional trusted origins', async () => {
+  const env = { NODE_ENV: 'production', APP_ORIGIN: 'https://frontend.example.com' };
+  assert.equal((await request(env, { Origin: env.APP_ORIGIN })).response.status, 200);
+  for (const CORS_ORIGINS of ['https://other.example.com', `${env.APP_ORIGIN},https://other.example.com`]) {
+    assert.throws(() => createApp({ ...env, CORS_ORIGINS }), /APP_ORIGIN|CORS_ORIGINS/);
+  }
 });
 
 test('blocked preflight is a safe JSON 403 without CORS access', async () => {
@@ -50,7 +58,7 @@ test('blocked preflight is a safe JSON 403 without CORS access', async () => {
 });
 
 test('no-Origin clients can call the API without a browser access grant', async () => {
-  const { response } = await request({ NODE_ENV: 'production', CORS_ORIGINS: 'https://frontend.example.com' });
+  const { response } = await request({ NODE_ENV: 'production', APP_ORIGIN: 'https://frontend.example.com', CORS_ORIGINS: 'https://frontend.example.com' });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('access-control-allow-origin'), null);
 });

@@ -7,7 +7,7 @@ const history = { attendance: [], statistics: { totalClasses: 10, presentClasses
   coverage: { hasUnknownHistory: false }, pagination: { current: 1, pages: 1, total: 0 } };
 
 async function signIn(page: Page) {
-  await page.addInitScript(() => localStorage.setItem('token', 'synthetic-browser-fixture'));
+  await page.route('**/api/auth/csrf', route => route.fulfill({ json: { success: true, data: { csrfToken: 'C'.repeat(43) } } }));
   await page.route('**/api/auth/profile', route => route.fulfill({ json: { success: true, data: { user: student } } }));
   await page.route('**/api/lectures/student*', route => route.fulfill({ json: { success: true, data: { lectures: [] } } }));
   await page.route('**/api/attendance/student*', route => route.fulfill({ json: { success: true, data: history } }));

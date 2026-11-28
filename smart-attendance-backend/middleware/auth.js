@@ -1,76 +1,26 @@
-import jwt from 'jsonwebtoken';
 import { User } from '../models/index.js';
+import AuthSession from '../models/AuthSession.js';
+import { readSession, credentialTag, touchSession } from '../utils/browserSessions.js';
 
-// Verify JWT Token
+// Compatibility export name; bearer/JWT verification has been retired.
 export const authenticateToken = async (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
   try {
-    // Get token from header
-    const authHeader = req.headers['authorization'];
-    
-    if (!authHeader) {
-      return res.status(401).json({
-        success: false,
-        message: 'Access denied. No authorization header provided.'
-      });
+    const context = await readSession(req);
+    if (!context?.record.userId) return res.status(401).json({ success: false, message: 'Sign in is required' });
+    const user = await User.findById(context.record.userId);
+    if (!user || !user.isActive || (user.sessionVersion || 0) !== context.record.sessionVersion ||
+        credentialTag(user) !== context.record.credentialTag) {
+      await AuthSession.updateOne({ _id: context.record._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+      return res.status(401).json({ success: false, message: 'Session is no longer valid. Sign in again' });
     }
-
-    // Check if header starts with Bearer
-    if (!authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({
-        success: false,
-        message: 'Access denied. Invalid authorization format. Use: Bearer <token>'
-      });
-    }
-
-    // Extract token - More robust extraction
-    const token = authHeader.substring(7); // Remove "Bearer " (7 characters)
-
-    if (!token || token.trim() === '') {
-      return res.status(401).json({
-        success: false,
-        message: 'Access denied. No token provided after Bearer.'
-      });
-    }
-
-    // Verify token
-    const decoded = jwt.verify(token.trim(), process.env.JWT_SECRET);
-    
-    // Get user from database
-    const user = await User.findById(decoded.userId).select('-password');
-    
-    if (!user || !user.isActive) {
-      return res.status(401).json({
-        success: false,
-        message: 'Access denied. User not found or inactive.'
-      });
-    }
-
-    // Attach user to request object
+    await touchSession(req, res, context);
     req.user = user;
+    req.authSession = context.record;
     next();
-    
   } catch (error) {
-    console.error('🚫 Auth Error:', error.message);
-    
-    if (error.name === 'TokenExpiredError') {
-      return res.status(401).json({
-        success: false,
-        message: 'Token expired. Please login again.'
-      });
-    }
-    
-    if (error.name === 'JsonWebTokenError') {
-      return res.status(403).json({
-        success: false,
-        message: 'Invalid token format.'
-      });
-    }
-    
-    return res.status(403).json({
-      success: false,
-      message: 'Token verification failed.',
-      error: error.message
-    });
+    console.error('Session authority unavailable', { code: error.code || error.name, requestId: req.id });
+    res.status(503).json({ success: false, message: 'Session service temporarily unavailable' });
   }
 };
 

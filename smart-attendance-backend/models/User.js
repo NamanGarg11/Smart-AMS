@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 
 const userSchema = new mongoose.Schema({
+  sessionVersion: { type: Number, default: 0 },
+  lastLoginAt: Date,
   // Basic Information
   name: {
     type: String,

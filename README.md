@@ -20,7 +20,7 @@ npm ci
 
 Copy each application's `.env.example` to `.env` or `.env.local` as appropriate and replace placeholders locally. Never commit real credentials. The application database must be a MongoDB replica set: stopping a QR session updates the session and lecture transactionally. A standalone MongoDB server does not support that operation. A managed replica-set connection can be used instead of the local example.
 
-Run `npm run dev` in each application directory. The frontend defaults to port 3000; the API defaults to 5000. Set `CORS_ORIGINS` to comma-separated exact frontend origins, for example `http://localhost:3000,http://127.0.0.1:3000`. Development defaults to those two local origins; production requires an explicit list and rejects startup without it. Include the deployed frontend origin explicitly. Paths, trailing slashes, wildcards and credentials are rejected. CORS does not replace authentication.
+Run `npm run dev` in each application directory. The frontend defaults to 3000; the API defaults to 5000. The browser calls same-origin `/api`; frontend `API_PROXY_TARGET` forwards to the backend (local default `http://127.0.0.1:5000`). Backend `APP_ORIGIN` must match the actual frontend URL. Production requires one exact HTTPS APP_ORIGIN and derives CORS from it; an explicit production CORS_ORIGINS must contain only that same origin. Local development can use explicit local origins; paths, wildcards and credentials are rejected. See [AUTH-CUTOVER.md](docs/AUTH-CUTOVER.md) before deployment. Old JWT/localStorage sessions are retired and require re-login.
 
 `TRUST_PROXY` defaults to empty (forwarded client IPs ignored). Behind a reverse proxy, list only its actual IPs/CIDRs or a suitable Express subnet name such as `loopback`. The proxy must overwrite untrusted forwarding headers; verify the full ingress path before IP-based rate limiting. Boolean trust, numeric hop counts and all-address CIDRs are rejected. Do not copy a proxy subnet from another deployment.
 
@@ -45,7 +45,7 @@ npm test
 npm run build
 ```
 
-The small unit suite covers error-message handling. For Chromium UI smoke checks, install its browser with `npx playwright install chromium`, then run `npm run test:browser`. Browser checks use synthetic intercepted API fixtures, not real student data or camera hardware. Production builds enforce TypeScript and ESLint checks. The current `next/font` setup fetches Google font assets during a clean build, so that build needs network access. Existing non-blocking lint warnings and remaining milestone work are recorded in the [initial M1 verification record](docs/verification/M1-INITIAL.md).
+The unit suite covers error-message handling and stale-session response isolation. For Chromium UI smoke checks, install its browser with `npx playwright install chromium`, then run `npm run test:browser`. Most browser checks use synthetic intercepted API fixtures. One additional check runs actual Next → Express → disposable MongoDB cookie login/reload/revocation. The browser harness requires backend dependencies too, owns ports 3100/3101, caches a temporary MongoDB binary, and never reads the application database URI or real student data. Camera hardware and production HTTPS remain separate checks. Production builds enforce TypeScript and ESLint checks. The current `next/font` setup fetches Google font assets during a clean build, so that build needs network access. Existing non-blocking lint warnings and remaining milestone work are recorded in the [initial M1 verification record](docs/verification/M1-INITIAL.md).
 
 These checks do not establish support for 1,000 users, full feature parity, live-data readiness, or publication rights. Those gates remain in the roadmap.
 
@@ -59,7 +59,7 @@ Run this before any new unique index migration and before deploying the transact
 
 Lecture `presentStudents` and QR `scannedCount` now derive from Attendance. Stored legacy counters/scan arrays are retained for compatibility/history and are no longer updated by scans; counter mismatch findings can therefore be expected after this change and are not a reason to backfill them on every scan.
 
-Implementation evidence is in [the roadmap](PLAN.md#decision-log): signed QR slots/lifecycle, frozen-roster report APIs, report UI and the deterministic planner are delivered. Audited teacher overrides are delivered behind a default-off server flag; the selected browser-session cutover remains next; full milestones and release gates are still open. Named institutional reviewers and external deployment/permission details remain unresolved. Existing dependency audit findings are recorded in [M1-SCANS.md](docs/verification/M1-SCANS.md).
+Implementation evidence is in [the roadmap](PLAN.md#decision-log): signed QR slots/lifecycle, frozen-roster report APIs, report UI and the deterministic planner are delivered. Audited teacher overrides are delivered behind a default-off server flag; the selected browser-session cutover is also implemented; full milestones and release gates are still open. Named institutional reviewers and external deployment/permission details remain unresolved. Existing dependency audit findings are recorded in [M1-SCANS.md](docs/verification/M1-SCANS.md).
 
 ## Availability and shutdown
 
@@ -74,3 +74,9 @@ See [M1 reliability verification](docs/verification/M1-RELIABILITY.md) for the r
 ## Teacher-assisted attendance
 
 Set backend `ATTENDANCE_OVERRIDES_ENABLED=true` to deliberately enable owner-teacher marking and corrections for active/completed lectures with a frozen roster. Each change requires a reason, explicit status and reviewed version; attendance plus audit commit together. The teacher roster provides review/confirmation, conflict reload and owner-only history. Hiding the flag preserves existing changes and audit access. Run the explicit index migration for the new audit-history index before rollout. See [the correction contract and verification](docs/verification/M2-OVERRIDES.md). No live-data rollout has been performed.
+
+## Browser authentication
+
+Sign-in uses revocable HttpOnly cookies, memory-only CSRF tokens and an exact trusted Origin on every unsafe API request. Profile/logout/Your sessions use durable MongoDB authorization; legacy bearer/JWT credentials are rejected. Production cookies use Secure, SameSite=Lax, host-only `__Host-session`, and Path=/. Sessions expire after seven idle days or thirty absolute days; anonymous CSRF bootstrap expires after fifteen minutes. The frontend preserves a valid session during temporary service failure, clears stale private content after authoritative 401 and confirms server-side sign-out before changing local auth state. See [the auth contract/rollout](docs/AUTH-CUTOVER.md) and [session verification](docs/verification/M3-SESSIONS.md).
+
+The explicit migration now includes session and shared auth-counter indexes. Apply it only after a reviewed dry-run in a write-paused window. Existing users must re-login at coordinated frontend/API deployment; rollback preserves cookie sessions/revocation/CSRF and never restores legacy token acceptance. Public teacher registration is denied; the actual institutional invite issuer/provisioning workflow and broader identity/password/recovery protections remain open. No live deployment or migration has been performed.

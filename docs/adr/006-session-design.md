@@ -1,6 +1,6 @@
 # ADR-006: choose the smallest session design for actual clients
 
-Status: Approved — browser-only opaque sessions + CSRF selected by the user on 2026-11-28; implementation pending.
+Status: Browser-only opaque sessions + CSRF, revocation and frontend cutover implemented ([verification](../verification/M3-SESSIONS.md), [rollout](../AUTH-CUTOVER.md)); wider M3/release gates remain open.
 
 Accountable owner: Project owner Naman Garg; security/backend lead remains unassigned.
 
@@ -13,7 +13,7 @@ Updated: 2026-11-28.
 | Browser-only launch | Random opaque server-side session in an HttpOnly cookie, CSRF on every unsafe request, durable MongoDB revocation. | Selected for the browser-only launch. |
 | Native mobile or third-party API clients | Short-lived access JWT plus rotating opaque refresh tokens, strict replay-family handling and documented client storage/transport. | Not selected for launch. Revisit only if external-client requirements change. |
 
-For opaque sessions: use at least 256 bits of random entropy and store only a hash in MongoDB, bound to user, created time, idle/absolute expiry and revocation metadata. Proposed policy is seven-day idle and 30-day absolute lifetime, configurable after review. A host-only `__Host-session` cookie uses `HttpOnly`, `Secure`, `Path=/`, `SameSite=Lax` under a same-origin HTTPS `/api` proxy; split-site hosting requires a separate cookie/CORS/browser review. Rotate IDs at login, privilege transition and re-authentication, not on every request. Coarsen last-seen updates with conditional bounded writes to avoid unnecessary per-request session writes.
+For opaque sessions: use at least 256 bits of random entropy and store only a hash in MongoDB, bound to user, created time, idle/absolute expiry and revocation metadata. Implemented policy is seven-day idle and 30-day absolute lifetime; policy changes require reviewed configuration/code changes. A host-only `__Host-session` cookie uses `HttpOnly`, `Secure`, `Path=/`, `SameSite=Lax` under a same-origin HTTPS `/api` proxy; split-site hosting requires a separate cookie/CORS/browser review. Rotate IDs at login, privilege transition and re-authentication, not on every request. Coarsen last-seen updates with conditional bounded writes to avoid unnecessary per-request session writes.
 
 Every request loads current session/user authorization from durable state; no JWT parsing or refresh-token family is needed. Logout/current-session revoke, logout-all, account disablement and changed privileges affect subsequent requests across replicas. Expiry is enforced in queries, never by TTL cleanup alone. Bootstrap/profile resolves the session after reload. Distinguish 401 (invalid auth), 403 (forbidden) and 503 (authority unavailable); do not destroy a valid cookie on temporary DB/network failure. Protect **all unsafe routes**, including attendance, overrides and imports, using a vetted session-bound CSRF design plus Origin checks. Cookie responses/private data are no-store. See [OWASP sessions](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) and [CSRF controls](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html).
 
@@ -29,7 +29,7 @@ Authorization matrix:
 | Lecture list/detail | Eligible cohort | Own lectures | Denied |
 | Lecture write; start/display/stop QR | Denied | Owner plus valid lifecycle | Denied |
 | Mark QR attendance | Self plus eligible cohort/current session | Denied | Denied |
-| History | Self | Own-lecture scope recommended; answer pending | Denied |
+| History | Self | Own-lecture scope enforced | Denied |
 | Roster/report/manual override/audit | Denied except own corrected-result view | Own lecture/cohort; audit rights enforced | Denied |
 | Live QR/token retrieval | Denied (Q4 approved 2026-11-28) | Owner | Denied |
 | AI tools/exports/import | Explicit own/owner scope and enabled feature only | Explicit owner scope and enabled feature only | Denied |

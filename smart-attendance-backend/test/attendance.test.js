@@ -3,17 +3,15 @@ import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { createApp } from '../app.js';
-import jwt from 'jsonwebtoken';
+import { browserClient } from './helpers/browser-client.js';
 import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import { Attendance, Lecture, QRSession, User } from '../models/index.js';
 
 describe('authoritative attendance scans', { concurrency: false }, () => {
   let replica, server, baseUrl, teacher, student, otherStudent, foreignStudent;
-  const originalSecret = process.env.JWT_SECRET;
-  const secret = 'synthetic-attendance-test-secret';
+  const clients = new Map();
   before(async () => {
-    process.env.JWT_SECRET = secret;
     replica = await MongoMemoryReplSet.create({
       binary: { version: '8.2.6', downloadDir: '/tmp/sih-mongodb-binaries' },
       replSet: { count: 1, storageEngine: 'wiredTiger' },
@@ -30,13 +28,12 @@ describe('authoritative attendance scans', { concurrency: false }, () => {
     server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     baseUrl = `http://127.0.0.1:${server.address().port}`;
+    for (const user of [teacher, student, otherStudent, foreignStudent]) clients.set(user.id, await browserClient(baseUrl, user.email, 'disposable-password'));
   });
   after(async () => {
     if (server) await new Promise(resolve => server.close(resolve));
     await mongoose.disconnect();
     if (replica) await replica.stop();
-    if (originalSecret === undefined) delete process.env.JWT_SECRET;
-    else process.env.JWT_SECRET = originalSecret;
   });
   beforeEach(async () => {
     await Attendance.deleteMany({});
@@ -44,12 +41,7 @@ describe('authoritative attendance scans', { concurrency: false }, () => {
     await Lecture.deleteMany({});
   });
   async function request(path, user = student, body) {
-    const response = await fetch(`${baseUrl}${path}`, {
-      method: body === undefined ? 'GET' : 'POST',
-      headers: { Authorization: `Bearer ${jwt.sign({ userId: user._id }, secret)}`, 'Content-Type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    return { status: response.status, body: await response.json() };
+    return clients.get(user.id).request(path, { method: body === undefined ? 'GET' : 'POST', body });
   }
   async function fixture() {
     const lecture = await Lecture.create({ lectureNumber: '1', lectureName: 'Physics', subject: 'Physics',

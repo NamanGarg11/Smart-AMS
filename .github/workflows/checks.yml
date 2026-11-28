@@ -40,7 +40,13 @@ jobs:
           node-version: '22.23.5'
           cache: npm
           cache-dependency-path: smart-attendance-frontend/package-lock.json
+      - name: Cache browser integration MongoDB binary
+        uses: actions/cache@v5
+        with:
+          path: /tmp/sih-mongodb-binaries
+          key: mongodb-8.2.6-ubuntu-24.04-${{ runner.arch }}
       - run: npm ci
+      - run: npm ci --prefix ../smart-attendance-backend
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test

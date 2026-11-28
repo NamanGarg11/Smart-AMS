@@ -1,6 +1,6 @@
 import { once } from 'node:events';
 import { before, beforeEach, after } from 'node:test';
-import jwt from 'jsonwebtoken';
+import { browserClient } from './browser-client.js';
 import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import { createApp } from '../../app.js';
@@ -8,9 +8,8 @@ import { User, Lecture, Attendance, QRSession } from '../../models/index.js';
 
 export function fixtures({ overrides = false } = {}) {
   const state = {};
-  const previous = Object.fromEntries(['JWT_SECRET', 'QR_ACTIVE_KEY_ID', 'QR_SIGNING_KEYS'].map(k => [k, process.env[k]]));
+  const previous = Object.fromEntries(['QR_ACTIVE_KEY_ID', 'QR_SIGNING_KEYS'].map(k => [k, process.env[k]]));
   before(async () => {
-    process.env.JWT_SECRET = 'synthetic-integration-secret';
     process.env.QR_ACTIVE_KEY_ID = 'fixture_a';
     process.env.QR_SIGNING_KEYS = JSON.stringify({ fixture_a: '11'.repeat(32), fixture_b: '22'.repeat(32) });
     state.replica = await MongoMemoryReplSet.create({
@@ -34,6 +33,10 @@ export function fixtures({ overrides = false } = {}) {
     state.server = state.app.listen(0, '127.0.0.1');
     await once(state.server, 'listening');
     state.url = `http://127.0.0.1:${state.server.address().port}`;
+    state.clients = new Map();
+    for (const user of [state.teacher, state.otherTeacher, state.student, state.otherStudent, state.foreignStudent]) {
+      state.clients.set(user.id, await browserClient(state.url, user.email, 'synthetic-password'));
+    }
   });
   beforeEach(async () => {
     await Promise.all([Attendance.deleteMany({}), QRSession.deleteMany({}), Lecture.deleteMany({}),
@@ -49,10 +52,7 @@ export function fixtures({ overrides = false } = {}) {
     }
   });
   state.request = async (path, { user = state.teacher, method = 'GET', body } = {}) => {
-    const response = await fetch(state.url + path, { method,
-      headers: { Authorization: `Bearer ${jwt.sign({ userId: user._id }, process.env.JWT_SECRET)}`, 'Content-Type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    return { status: response.status, body: await response.json() };
+    return state.clients.get(user.id).request(path, { method, body });
   };
   state.lecture = (changes = {}) => Lecture.create({ lectureNumber: '1', lectureName: 'Physics', subject: 'Physics',
     class: 'BSc', section: 'A', department: 'Science', teacherId: state.teacher._id, teacherName: state.teacher.name,

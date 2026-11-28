@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { createApp } from '../app.js';
-import jwt from 'jsonwebtoken';
+import { browserClient } from './helpers/browser-client.js';
 import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import { Lecture, QRSession, User } from '../models/index.js';
@@ -13,11 +13,9 @@ describe('backend security regressions', { concurrency: false }, () => {
   let baseUrl;
   let owner;
   let otherTeacher;
-  const testSecret = 'disposable-test-signing-secret-not-a-production-credential';
-  const originalSecret = process.env.JWT_SECRET;
+  const clients = new Map();
 
   before(async () => {
-    process.env.JWT_SECRET = testSecret;
     // Official replica-set API: https://typegoose.github.io/mongodb-memory-server/docs/guides/quick-start-guide/
     database = await MongoMemoryReplSet.create({
       binary: { version: '8.2.6', downloadDir: '/tmp/sih-mongodb-binaries' },
@@ -34,14 +32,13 @@ describe('backend security regressions', { concurrency: false }, () => {
     server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     baseUrl = `http://127.0.0.1:${server.address().port}`;
+    for (const user of [owner, otherTeacher]) clients.set(user.id, await browserClient(baseUrl, user.email, 'disposable-password'));
   });
 
   after(async () => {
     if (server) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     await mongoose.disconnect();
     if (database) await database.stop();
-    if (originalSecret === undefined) delete process.env.JWT_SECRET;
-    else process.env.JWT_SECRET = originalSecret;
   });
 
   beforeEach(async () => {
@@ -49,15 +46,8 @@ describe('backend security regressions', { concurrency: false }, () => {
     await Lecture.deleteMany({});
   });
 
-  const tokenFor = user => jwt.sign({ userId: user._id.toString(), role: user.role }, testSecret, { noTimestamp: true });
-
   async function request(path, { user = owner, method = 'GET', body } = {}) {
-    const response = await fetch(`${baseUrl}${path}`, {
-      method,
-      headers: { Authorization: `Bearer ${tokenFor(user)}`, 'Content-Type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    return { status: response.status, body: await response.json() };
+    return clients.get(user.id).request(path, { method, body });
   }
 
   async function lectureAndSession(status = 'active') {
@@ -176,7 +166,7 @@ describe('backend security regressions', { concurrency: false }, () => {
     const response = await request('/api/auth/profile');
     assert.equal(response.status, 200);
     const output = captured.join('\n');
-    assert.equal(output.includes(tokenFor(owner)), false);
+    assert.equal(output.includes(clients.get(owner.id).cookie), false);
     assert.equal(output.includes(owner.name), false);
     assert.equal(output.includes(owner._id.toString()), false);
   });

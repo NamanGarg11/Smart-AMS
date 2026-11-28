@@ -77,10 +77,12 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 
 ## Phase 7 — selected authentication cutover (M3, after M1/M2)
 
-- [ ] Browser-only opaque sessions selected 2026-11-28; document chosen session endpoints/cookie/expiry/CSRF and remove the unused option from implementation scope.
-- [ ] Add indexed hash-only durable sessions/revocation and safe own-session management. For opaque choice, no refresh-family/token interceptor/cross-tab token choreography is needed; protect every unsafe request with CSRF.
-- [ ] If external-client JWT option is selected, implement/test its explicit refresh rotation/replay/concurrency contract instead. Preserve generic credential errors, safe password/hash migration and fair shared abuse protection.
+- [x] Browser-only opaque sessions selected 2026-11-28; document chosen session endpoints/cookie/expiry/CSRF and remove the unused option from implementation scope.
+- [x] Add indexed hash-only durable sessions/revocation and safe own-session management. For opaque choice, no refresh-family/token interceptor/cross-tab token choreography is needed; protect every unsafe request with CSRF.
+- [x] External-client JWT option was not selected and is excluded. Generic credential errors, preserved password hashes, byte limits and shared account/client abuse counters are implemented; wider breached-password/provider/bot defenses remain open.
 - [ ] Coordinate browser/replica migration, remove localStorage credentials, retire legacy JWT verifier, require re-login; keep offline/503 distinct from invalid auth. Re-auth for sensitive operations where designed.
+
+**Delivered:** [Session/CSRF/frontend verification](verification/M3-SESSIONS.md) and [coordinated rollout/rollback](AUTH-CUTOVER.md). Code cutover is implemented; the deployment/replica rehearsal and wider gates are not completed.
 
 **References:** [ADR-006](adr/006-session-design.md), OWASP session/CSRF/password guidance, optional RFC 9700/8725; current AuthContext/api/middleware. **Verify:** login/reload/expiry/current/all-session logout, foreign-session denial, fixation/CSRF/Origin, disabled accounts/changed roles across replicas, DB/limiter outage and legacy rejection. JWT option additionally tests replay, family revocation, multi-tab rotation and lost responses. **Guard/rollback:** rollback keeps durable revocation and CSRF, never old seven-day token acceptance; no redundant auth designs shipped without a client requirement.
 

@@ -3,7 +3,11 @@ import {
   registerUser,
   loginUser,
   getUserProfile,
-  logoutUser
+  logoutUser,
+  getCsrf,
+  logoutAll,
+  listSessions,
+  revokeSession
 } from '../controllers/authController.js';
 import { 
   validateUserRegistration,
@@ -12,6 +16,15 @@ import {
 import { authenticateToken } from '../middleware/auth.js';
 
 const router = express.Router();
+router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+router.param('sessionId', (req, res, next, id) => {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return res.status(400).json({ success: false, message: 'Invalid session ID' });
+  next();
+});
+router.get('/csrf', getCsrf);
+router.get('/sessions', authenticateToken, listSessions);
+router.delete('/sessions/:sessionId', authenticateToken, revokeSession);
+router.post('/logout-all', authenticateToken, logoutAll);
 
 // @route   POST /api/auth/register
 // @desc    Register new user

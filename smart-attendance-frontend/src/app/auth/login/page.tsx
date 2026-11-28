@@ -10,7 +10,7 @@ export default function EnhancedLoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [focusedField, setFocusedField] = useState("");
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
-  const { login } = useAuth();
+  const { login, authError } = useAuth();
   const router = useRouter();
 
   // Mouse tracking for gradient effects
@@ -28,7 +28,7 @@ export default function EnhancedLoginPage() {
     
     const success = await login(email, password);
     if (success) {
-      router.push('/teacher/dashboard'); // Will redirect based on role
+      router.replace(success.role === 'teacher' ? '/teacher/dashboard' : '/student/dashboard');
     }
     
     setIsLoading(false);
@@ -128,21 +128,24 @@ export default function EnhancedLoginPage() {
                 {/* Header */}
                 <div className="text-center space-y-2 mb-8">
                 <div className="text-2xl">👋</div>
-                <h2 className="text-3xl font-bold bg-gradient-to-r from-white to-gray-300 bg-clip-text text-transparent">Welcome back! Professor </h2>
+                <h2 className="text-3xl font-bold bg-gradient-to-r from-white to-gray-300 bg-clip-text text-transparent">Welcome back</h2>
                   
                   <p className="text-gray-400">
                     Sign in to access your dashboard
                   </p>
                 </div>
 
+                {authError && <p role="alert" className="mb-4 text-sm text-red-300">{authError}</p>}
                 <div className="space-y-6">
                   {/* Email Field */}
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-gray-300">
+                    <label htmlFor="login-email" className="text-sm font-medium text-gray-300">
                       Email Address
                     </label>
                     <div className="relative group">
                       <input
+                        id="login-email"
+                        autoComplete="username"
                         type="email"
                         required
                         value={email}
@@ -158,11 +161,13 @@ export default function EnhancedLoginPage() {
 
                   {/* Password Field */}
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-gray-300">
+                    <label htmlFor="login-password" className="text-sm font-medium text-gray-300">
                       Password
                     </label>
                     <div className="relative group">
                       <input
+                        id="login-password"
+                        autoComplete="current-password"
                         type={showPassword ? "text" : "password"}
                         required
                         value={password}
@@ -174,6 +179,7 @@ export default function EnhancedLoginPage() {
                       />
                       <button
                         type="button"
+                        aria-label={showPassword ? "Hide password" : "Show password"}
                         onClick={() => setShowPassword(!showPassword)}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white transition-colors"
                       >
@@ -183,16 +189,7 @@ export default function EnhancedLoginPage() {
                     </div>
                   </div>
 
-                  {/* Remember Me & Forgot Password */}
-                  <div className="flex items-center justify-between text-sm">
-                    <label className="flex items-center space-x-2 text-gray-300 cursor-pointer">
-                      <input type="checkbox" className="rounded border-gray-600 bg-white/5 text-indigo-500 focus:ring-indigo-500" />
-                      <span>Remember me</span>
-                    </label>
-                    <a href="#" className="text-indigo-400 hover:text-indigo-300 transition-colors">
-                      Forgot password?
-                    </a>
-                  </div>
+                  <p className="text-sm text-gray-400">Manage sign-ins from Your sessions after login. For account help, contact your institution.</p>
 
                   {/* Submit Button */}
                   <button

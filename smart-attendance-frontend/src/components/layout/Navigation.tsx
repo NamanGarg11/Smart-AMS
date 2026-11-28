@@ -4,6 +4,7 @@ import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
+import { useState } from "react";
 import { BookOpen } from "lucide-react";
 
 export function Navigation() {
@@ -11,20 +12,21 @@ export function Navigation() {
   const router = useRouter();
   const pathname = usePathname();
 
+  const [signingOut, setSigningOut] = useState(false);
   if (!user) return null;
 
-  const handleLogout = () => {
-    logout();
-    router.push("/");
+  const handleLogout = async () => {
+    setSigningOut(true);
+    try { if (await logout()) router.push("/auth/login"); } finally { setSigningOut(false); }
   };
 
   const isTeacher = user.role === "teacher";
-  const isStudent = user.role === "student";
 
   const teacherLinks = [
     { href: "/teacher/dashboard", label: "Dashboard" },
     { href: "/teacher/lectures", label: "Lectures" },
     { href: "/teacher/create-lecture", label: "Create Lecture" },
+    { href: "/account/sessions", label: "Your sessions" },
   ];
 
   const studentLinks = [
@@ -32,6 +34,7 @@ export function Navigation() {
     { href: "/student/lectures", label: "My Lectures" },
     { href: "/student/scan", label: "Scan QR" },
     { href: "/student/history", label: "Attendance History" },
+    { href: "/account/sessions", label: "Your sessions" },
   ];
 
   const links = isTeacher ? teacherLinks : studentLinks;
@@ -40,7 +43,7 @@ export function Navigation() {
     <nav className="border-b border-gray-800 bg-[#0f0f1a] text-gray-200">
       <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
         {/* Left side - Logo + Links */}
-        <div className="flex items-center gap-8">
+        <div className="flex min-w-0 flex-wrap items-center gap-4">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 bg-purple-600 rounded-full flex items-center justify-center">
               <BookOpen className="w-5 h-5 text-white" />
@@ -49,7 +52,7 @@ export function Navigation() {
           </div>
 
           {/* Desktop links */}
-          <div className="hidden md:flex gap-6">
+          <div className="hidden flex-wrap gap-2 md:flex">
             {links.map((link) => (
               <Link
                 key={link.href}
@@ -79,9 +82,10 @@ export function Navigation() {
             variant="secondary"
             size="sm"
             onClick={handleLogout}
-            className="bg-purple-600 hover:bg-purple-700 text-black"
+            disabled={signingOut}
+            className="bg-purple-600 hover:bg-purple-700 text-white"
           >
-            Logout
+            {signingOut ? "Signing out…" : "Logout"}
           </Button>
         </div>
       </div>

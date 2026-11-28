@@ -54,7 +54,7 @@ export default function RegisterPage() {
 
     const success = await register(userData);
     if (success) {
-      router.push('/'); // Will redirect based on role
+      router.replace(success.role === 'teacher' ? '/teacher/dashboard' : '/student/dashboard');
     }
     
     setIsLoading(false);
@@ -67,7 +67,7 @@ export default function RegisterPage() {
           Create your account
         </h2>
         <p className="mt-2 text-center text-sm text-gray-600">
-          Join the Smart Attendance System
+          Students can register here. Teachers: contact your institution for an account.
         </p>
       </div>
 
@@ -83,7 +83,7 @@ export default function RegisterPage() {
                 className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
               >
                 <option value="student">Student</option>
-                <option value="teacher">Teacher</option>
+                <option value="teacher" disabled>Teacher — institution-managed</option>
               </select>
             </div>
 

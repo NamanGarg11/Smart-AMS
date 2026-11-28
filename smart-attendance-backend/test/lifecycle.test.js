@@ -73,7 +73,7 @@ describe('availability and process lifecycle', { concurrency: false }, () => {
     const child = spawn(process.execPath, ['server.js'], {
       cwd: new URL('..', import.meta.url),
       env: { ...process.env, MONGODB_URI: uri, PORT: '0', NODE_ENV: 'test',
-        JWT_SECRET: 'synthetic-runtime-secret', CORS_ORIGINS: 'http://localhost:3000' },
+        CORS_ORIGINS: 'http://localhost:3000' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     children.add(child);
@@ -94,6 +94,13 @@ describe('availability and process lifecycle', { concurrency: false }, () => {
     return { child, exited, listening, output: () => output };
   }
 
+  async function csrfHeaders(port) {
+    const response = await fetch(`http://127.0.0.1:${port}/api/auth/csrf`);
+    assert.equal(response.status, 200);
+    return { Origin: 'http://localhost:3000', Cookie: response.headers.getSetCookie()[0].split(';')[0],
+      'X-CSRF-Token': (await response.json()).data.csrfToken };
+  }
+
   test('failed database startup never listens and does not leak connection details', { timeout: 15000 }, async () => {
     const runtime = launch('mongodb://127.0.0.1:1/synthetic_private_database?serverSelectionTimeoutMS=200&connectTimeoutMS=100');
     const [code, signal] = await runtime.exited;
@@ -111,7 +118,7 @@ describe('availability and process lifecycle', { concurrency: false }, () => {
     await response.arrayBuffer();
     const payload = JSON.stringify({ email: 'invalid', password: 'invalid' });
     const pending = httpRequest({ hostname: '127.0.0.1', port, path: '/api/auth/login', method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), Expect: '100-continue' } });
+      headers: { ...await csrfHeaders(port), 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), Expect: '100-continue' } });
     const completed = new Promise((resolve, reject) => {
       pending.on('response', result => { result.resume(); result.on('end', () => resolve(result.statusCode)); });
       pending.on('error', reject);
@@ -137,7 +144,7 @@ describe('availability and process lifecycle', { concurrency: false }, () => {
     const runtime = launch(replica.getUri('stalled_runtime_fixture'));
     const port = await runtime.listening();
     const pending = httpRequest({ hostname: '127.0.0.1', port, path: '/api/auth/login', method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Content-Length': 1000, Expect: '100-continue' } });
+      headers: { ...await csrfHeaders(port), 'Content-Type': 'application/json', 'Content-Length': 1000, Expect: '100-continue' } });
     pending.on('error', () => {}); // A forced close is the expected outcome for this stalled upload.
     const admitted = once(pending, 'continue');
     pending.write('{');

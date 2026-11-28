@@ -38,6 +38,10 @@ export async function migrateIndexes(db, { apply = false } = {}) {
   await db.collection('lectures').createIndex({ teacherId: 1, status: 1, date: -1, _id: -1 }, { name: 'teacher_completed_date' });
   await db.collection('attendances').createIndex({ lectureId: 1, status: 1 }, { name: 'lecture_status' });
   await db.collection('attendanceaudits').createIndex({ lectureId: 1, studentId: 1, createdAt: -1, _id: -1 }, { name: 'attendance_audit_history' });
+  await db.collection('authsessions').createIndex({ publicId: 1 }, { unique: true });
+  await db.collection('authsessions').createIndex({ userId: 1, revokedAt: 1, absoluteExpiresAt: 1 }, { name: 'own_active_sessions' });
+  await db.collection('authsessions').createIndex({ absoluteExpiresAt: 1 }, { expireAfterSeconds: 0, name: 'session_absolute_ttl' });
+  await db.collection('authattempts').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: 'auth_attempt_ttl' });
   return { ...result, applied: true };
 }
 
