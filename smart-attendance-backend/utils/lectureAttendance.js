@@ -9,6 +9,6 @@ export async function withAttendanceCounts(lectures) {
   ]);
   const byLecture = new Map(counts.map(row => [row._id.toString(), row.count]));
   return lectures.map(lecture => ({
-    ...lecture.toObject(), presentStudents: byLecture.get(lecture._id.toString()) || 0,
+    ...Object.fromEntries(Object.entries(lecture.toObject()).filter(([key]) => key !== 'roster')), presentStudents: byLecture.get(lecture._id.toString()) || 0,
   }));
 }

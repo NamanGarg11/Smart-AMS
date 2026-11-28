@@ -4,10 +4,12 @@ import { createApp } from './app.js';
 import mongoose from 'mongoose';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { readQRKeys } from './utils/qrProtocol.js';
 
 let server;
 try {
   const app = createApp();
+  if (process.env.NODE_ENV === 'production' || process.env.QR_ACTIVE_KEY_ID) readQRKeys();
   await connectDB();
   server = createServer(app);
   server.headersTimeout = 15000;

@@ -1,5 +1,6 @@
 import { Attendance, Lecture, User } from '../models/index.js';
 import { parseQRData, validateQRScan } from '../utils/qrGenerator.js';
+import { isEligibleStudent } from '../utils/sessionLifecycle.js';
 
 // @desc    Mark attendance by scanning QR code
 // @route   POST /api/attendance/mark
@@ -23,7 +24,7 @@ export const markAttendance = async (req, res) => {
     // Parsed identifiers permit recovery of an existing own record, never a new acceptance.
     const lecture = await Lecture.findById(scan.lectureId);
     if (!lecture) return res.status(404).json({ success: false, message: 'Lecture not found' });
-    if (lecture.class !== req.user.class || lecture.section !== req.user.section) {
+    if (!isEligibleStudent(lecture, req.user)) {
       return res.status(403).json({ success: false, message: 'You are not enrolled in this class/section' });
     }
     const key = { studentId, lectureId: lecture._id };
@@ -41,9 +42,10 @@ export const markAttendance = async (req, res) => {
     const existing = await Attendance.findOne(key);
     if (existing) return respond(existing, true);
 
-    const validation = await validateQRScan(qrData);
+    let validation = await validateQRScan(qrData);
+    if (validation.valid && Date.now() - validation.acceptedAt.getTime() > 2000) validation = await validateQRScan(qrData);
     if (!validation.valid) return res.status(400).json({ success: false, message: validation.message });
-    const acceptedAt = new Date();
+    const acceptedAt = validation.acceptedAt;
     let attendance;
     try {
       // The unique student/lecture index arbitrates concurrent retries. No shared scan writes.
@@ -52,7 +54,8 @@ export const markAttendance = async (req, res) => {
         lectureName: lecture.lectureName, class: lecture.class, section: lecture.section,
         teacherId: lecture.teacherId, teacherName: lecture.teacherName,
         status: 'present', markedAt: acceptedAt, acceptedAt, markedBy: 'QR_SCAN',
-        source: 'QR_SCAN', qrProtocol: 'legacy-uuid-v1', qrSessionId: validation.session.sessionId,
+        source: 'QR_SCAN', qrProtocol: validation.session.protocol, qrSessionId: validation.session.sessionId,
+        qrKeyId: validation.session.keyId, qrSlot: validation.scan.slot,
         ipAddress: req.ip, userAgent: req.get('User-Agent')
       });
     } catch (error) {

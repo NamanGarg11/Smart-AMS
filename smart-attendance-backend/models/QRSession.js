@@ -1,6 +1,10 @@
 import mongoose from 'mongoose';
 
 const qrSessionSchema = new mongoose.Schema({
+  protocol: { type: String, enum: ['legacy-uuid-v1', 'hmac-v1'], default: 'legacy-uuid-v1' },
+  keyId: String,
+  teacherId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  stoppedAt: Date,
   // Session Information
   sessionId: {
     type: String,
@@ -18,7 +22,7 @@ const qrSessionSchema = new mongoose.Schema({
   // QR Data
   qrData: {
     type: String,
-    required: [true, 'QR data is required']
+    required() { return this.protocol !== 'hmac-v1'; }
   },
   
   // Session Timing
@@ -42,7 +46,7 @@ const qrSessionSchema = new mongoose.Schema({
   // Current QR Token (changes every 6 seconds)
   currentToken: {
     type: String,
-    required: [true, 'Current token is required']
+    required() { return this.protocol !== 'hmac-v1'; }
   },
   
   tokenGeneratedAt: {
@@ -72,9 +76,8 @@ const qrSessionSchema = new mongoose.Schema({
 });
 
 // Index for efficient queries
-qrSessionSchema.index({ sessionId: 1 });
 qrSessionSchema.index({ lectureId: 1 });
-qrSessionSchema.index({ endTime: 1 });
+qrSessionSchema.index({ lectureId: 1 }, { name: 'qr_one_active_lecture', unique: true, partialFilterExpression: { isActive: true } });
 
 // Auto-delete expired sessions after 2 hours
 qrSessionSchema.index({ endTime: 1 }, { expireAfterSeconds: 7200 });

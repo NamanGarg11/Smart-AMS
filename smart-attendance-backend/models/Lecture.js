@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
 
 const lectureSchema = new mongoose.Schema({
+  deletedAt: Date,
+  activeQrSessionId: String,
+  rosterFrozenAt: Date,
+  roster: { type: [{ _id: false, studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    name: String, employeeId: String, email: String }], default: undefined },
   // Lecture Details
   lectureNumber: {
     type: String,

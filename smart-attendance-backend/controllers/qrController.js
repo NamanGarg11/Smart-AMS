@@ -1,10 +1,16 @@
-import { generateNewToken, stopQRSession } from '../utils/qrGenerator.js';
+import { generateNewToken, stopQRSession, displaySession } from '../utils/qrGenerator.js';
 import { QRSession, Attendance } from '../models/index.js';
+import SessionEvidence from '../models/SessionEvidence.js';
 
 // Match the existing Stop policy before reading or mutating live token data.
 const findOwnedSession = async (req, res) => {
-  const session = await QRSession.findOne({ sessionId: req.params.sessionId })
+  let session = await QRSession.findOne({ sessionId: req.params.sessionId })
     .populate('lectureId', 'teacherId lectureName class section');
+  if (!session) {
+    const evidence = await SessionEvidence.findById(req.params.sessionId).populate('lectureId', 'teacherId lectureName class section');
+    if (evidence) session = { ...evidence.toObject(), lectureId: evidence.lectureId, sessionId: evidence._id,
+      isActive: false, endTime: evidence.expiresAt };
+  }
   if (!session || !session.lectureId) {
     res.status(404).json({ success: false, message: 'QR session not found' });
     return null;
@@ -33,10 +39,10 @@ export const refreshQRToken = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Refresh QR token error:', error);
+    console.error('Refresh QR token failed', { code: error.code || error.name });
     res.status(400).json({
       success: false,
-      message: error.message
+      message: 'QR session is not available'
     });
   }
 };
@@ -58,7 +64,7 @@ export const stopQR = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Stop QR session error:', error);
+    console.error('Stop QR session failed', { code: error.code || error.name });
     res.status(500).json({
       success: false,
       message: 'Error stopping QR session'
@@ -77,28 +83,19 @@ export const getQRStatus = async (req, res) => {
     if (!session) return;
 
     const now = new Date();
-    const timeRemaining = Math.max(0, session.endTime - now);
-    const tokenAge = now - session.tokenGeneratedAt;
-
-    res.json({
-      success: true,
-      data: {
-        sessionId: session.sessionId,
-        isActive: session.isActive && now < session.endTime,
-        startTime: session.startTime,
-        endTime: session.endTime,
-        timeRemaining,
-        currentToken: session.currentToken,
-        tokenGeneratedAt: session.tokenGeneratedAt,
-        tokenAge,
-        needsRefresh: tokenAge > 6000, // 6 seconds
-        scannedCount: await Attendance.countDocuments({ lectureId: session.lectureId._id, qrSessionId: session.sessionId }),
-        lecture: session.lectureId
-      }
-    });
+    const active = session.isActive && now < session.endTime;
+    if (session.isActive && !active) await stopQRSession(sessionId, 'expired');
+    const display = active ? await displaySession(session, now.getTime()) : {};
+    res.set('Cache-Control', 'no-store').json({ success: true, data: {
+      ...display, currentToken: display.token, sessionId: session.sessionId, isActive: active,
+      startTime: session.startTime, endTime: session.endTime, stoppedAt: session.stoppedAt,
+      timeRemaining: active ? Math.max(0, session.endTime - now) : 0,
+      scannedCount: await Attendance.countDocuments({ lectureId: session.lectureId._id, qrSessionId: session.sessionId }),
+      lecture: session.lectureId,
+    } });
 
   } catch (error) {
-    console.error('Get QR status error:', error);
+    console.error('Get QR status failed', { code: error.code || error.name });
     res.status(500).json({
       success: false,
       message: 'Error fetching QR status'

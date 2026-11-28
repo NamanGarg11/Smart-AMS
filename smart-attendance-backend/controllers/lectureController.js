@@ -1,6 +1,6 @@
 import { Lecture, User, QRSession } from '../models/index.js';
-import QRCode from 'qrcode';
-import { v4 as uuidv4 } from 'uuid';
+import { startSession, isEligibleStudent } from '../utils/sessionLifecycle.js';
+import { displaySession } from '../utils/qrGenerator.js';
 import { withAttendanceCounts } from '../utils/lectureAttendance.js';
 
 // @desc    Create new lecture
@@ -85,7 +85,7 @@ export const getTeacherLectures = async (req, res) => {
     const { page = 1, limit = 10, status, class: filterClass } = req.query;
 
     // Build filter
-    let filter = { teacherId: req.user._id };
+    let filter = { teacherId: req.user._id, deletedAt: null };
     if (status) filter.status = status;
     if (filterClass) filter.class = filterClass;
 
@@ -126,10 +126,10 @@ export const getStudentLectures = async (req, res) => {
     const { page = 1, limit = 10, date } = req.query;
 
     // Build filter for student's class and section
-    let filter = {
-      class: req.user.class,
-      section: req.user.section
-    };
+    let filter = { deletedAt: null, $or: [
+      { 'roster.studentId': req.user._id },
+      { rosterFrozenAt: { $exists: false }, class: req.user.class, section: req.user.section }
+    ] };
 
     if (date) {
       filter.date = {
@@ -173,7 +173,7 @@ export const getLecture = async (req, res) => {
   try {
     const lecture = await Lecture.findById(req.params.id);
 
-    if (!lecture) {
+    if (!lecture || lecture.deletedAt) {
       return res.status(404).json({
         success: false,
         message: 'Lecture not found'
@@ -188,7 +188,7 @@ export const getLecture = async (req, res) => {
       });
     }
 
-    if (req.user.role === 'student' && (lecture.class !== req.user.class || lecture.section !== req.user.section)) {
+    if (req.user.role === 'student' && !isEligibleStudent(lecture, req.user)) {
       return res.status(403).json({
         success: false,
         message: 'Access denied'
@@ -216,7 +216,7 @@ export const updateLecture = async (req, res) => {
   try {
     const lecture = await Lecture.findById(req.params.id);
 
-    if (!lecture) {
+    if (!lecture || lecture.deletedAt) {
       return res.status(404).json({
         success: false,
         message: 'Lecture not found'
@@ -245,7 +245,7 @@ export const updateLecture = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid lecture update fields' });
     }
     const updatedLecture = await Lecture.findOneAndUpdate(
-      { _id: lecture._id, teacherId: req.user._id, status: { $nin: ['active', 'completed'] } },
+      { _id: lecture._id, teacherId: req.user._id, deletedAt: null, status: { $nin: ['active', 'completed'] } },
       { $set: req.body },
       { new: true, runValidators: true }
     );
@@ -275,7 +275,7 @@ export const deleteLecture = async (req, res) => {
   try {
     const lecture = await Lecture.findById(req.params.id);
 
-    if (!lecture) {
+    if (!lecture || lecture.deletedAt) {
       return res.status(404).json({
         success: false,
         message: 'Lecture not found'
@@ -298,7 +298,9 @@ export const deleteLecture = async (req, res) => {
       });
     }
 
-    await Lecture.findByIdAndDelete(req.params.id);
+    const deleted = await Lecture.findOneAndUpdate({ _id: lecture._id, teacherId: req.user._id, status: { $ne: 'active' }, deletedAt: null },
+      { $set: { deletedAt: new Date(), ...(lecture.status === 'scheduled' ? { status: 'cancelled' } : {}) } });
+    if (!deleted) return res.status(409).json({ success: false, message: 'Lecture changed; reload before deleting' });
 
     res.json({
       success: true,
@@ -319,94 +321,14 @@ export const deleteLecture = async (req, res) => {
 // @access  Private (Teachers only)
 export const startQRSession = async (req, res) => {
   try {
-    const lecture = await Lecture.findById(req.params.id);
-
-    if (!lecture) {
-      return res.status(404).json({
-        success: false,
-        message: 'Lecture not found'
-      });
-    }
-
-    // Check if teacher owns this lecture
-    if (lecture.teacherId.toString() !== req.user._id.toString()) {
-      return res.status(403).json({
-        success: false,
-        message: 'Access denied'
-      });
-    }
-
-    // Check if QR session is already active
-    if (lecture.qrSessionActive) {
-      return res.status(400).json({
-        success: false,
-        message: 'QR session is already active'
-      });
-    }
-
-    // Create QR session
-    const sessionId = uuidv4();
-    const currentToken = uuidv4();
-    const startTime = new Date();
-    const endTime = new Date(startTime.getTime() + 60000); // 1 minute duration
-
-    // QR Data contains session info
-    const qrData = JSON.stringify({
-      sessionId,
-      lectureId: lecture._id,
-      teacherId: req.user._id,
-      token: currentToken,
-      timestamp: startTime.getTime()
-    });
-
-    // Generate QR Code
-    const qrCodeDataURL = await QRCode.toDataURL(qrData, {
-      errorCorrectionLevel: 'M',
-      type: 'image/png',
-      quality: 0.92,
-      margin: 1,
-      width: 256
-    });
-
-    // Create QR session in database
-    const qrSession = await QRSession.create({
-      sessionId,
-      lectureId: lecture._id,
-      qrData,
-      startTime,
-      endTime,
-      currentToken,
-      tokenGeneratedAt: startTime,
-      isActive: true
-    });
-
-    // Update lecture
-    await Lecture.findByIdAndUpdate(req.params.id, {
-      status: 'active',
-      qrSessionActive: true,
-      qrSessionStartTime: startTime,
-      qrSessionEndTime: endTime
-    });
-
-    res.json({
-      success: true,
-      message: 'QR session started successfully',
-      data: {
-        sessionId,
-        qrCodeDataURL,
-        qrData,
-        startTime,
-        endTime,
-        duration: 60000, // 1 minute in milliseconds
-        refreshInterval: 6000 // 6 seconds in milliseconds
-      }
-    });
-
+    const result = await startSession(req.params.id, req.user._id);
+    if (result.status) return res.status(result.status).json({ success: false, message: result.message });
+    const display = await displaySession(result.session);
+    res.json({ success: true, message: result.reused ? 'QR session already active' : 'QR session started successfully',
+      data: { ...display, startTime: result.session.startTime, endTime: result.session.endTime,
+        duration: 60000, refreshInterval: 6000, reused: result.reused } });
   } catch (error) {
-    console.error('Start QR session error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error starting QR session'
-    });
+    console.error('Start QR session failed', { code: error.code || error.name });
+    res.status(error.code === 'QR_CONFIG' ? 503 : 500).json({ success: false, message: 'Unable to start QR session' });
   }
 };

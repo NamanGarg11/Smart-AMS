@@ -3,6 +3,7 @@ import { after, before, beforeEach, describe, test } from 'node:test';
 import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import { auditDatabase } from '../scripts/audit-data.js';
+import { migrateIndexes } from '../scripts/migrate-indexes.js';
 
 describe('read-only database audit', { concurrency: false }, () => {
   let replica;
@@ -104,5 +105,43 @@ describe('read-only database audit', { concurrency: false }, () => {
     assert.deepEqual(writes, []);
     assert.deepEqual(await db.collection('lectures').find().toArray(), beforeRows);
     assert.deepEqual(await db.collection('attendances').listIndexes().toArray(), beforeIndexes);
+  });
+
+  test('index migration defaults to dry-run and applies only to an audited clean dataset', async () => {
+    const preview = await migrateIndexes(db);
+    assert.equal(preview.applied, false);
+    assert.equal(preview.blocked, false);
+    assert.equal((await db.collection('qrsessions').listIndexes().toArray()).length, 1);
+    const result = await migrateIndexes(db, { apply: true });
+    assert.equal(result.applied, true);
+    const indexes = await db.collection('qrsessions').listIndexes().toArray();
+    const active = indexes.find(index => index.name === 'qr_one_active_lecture');
+    assert.equal(active.unique, true);
+    assert.deepEqual(active.partialFilterExpression, { isActive: true });
+    assert.equal((await auditDatabase(db)).indexes.attendanceStudentLectureUnique, true);
+    assert.equal((await migrateIndexes(db, { apply: true })).applied, true);
+    assert.equal((await db.collection('users').listIndexes().toArray()).filter(index => index.unique).length, 2);
+  });
+
+  test('migration rejects expired active conflicts before creating any unique indexes', async () => {
+    const lectureId = id();
+    await db.collection('lectures').insertOne({ _id: lectureId });
+    await db.collection('qrsessions').insertMany([
+      { sessionId: 'one', lectureId, isActive: true, endTime: new Date(0) },
+      { sessionId: 'two', lectureId, isActive: true, endTime: new Date(0) },
+    ]);
+    const result = await migrateIndexes(db, { apply: true });
+    assert.equal(result.blocked, true);
+    assert.equal(result.applied, false);
+    assert.equal(result.duplicateActiveQrLectureGroups, 1);
+    assert.equal((await db.collection('qrsessions').listIndexes().toArray()).length, 1);
+  });
+
+  test('migration blocks duplicate user identities before any index creation', async () => {
+    await db.collection('users').insertMany([{ email: 'same@example.com', employeeId: 'same' }, { email: 'same@example.com', employeeId: 'same' }]);
+    const result = await migrateIndexes(db, { apply: true });
+    assert.equal(result.blocked, true);
+    assert.deepEqual(result.duplicateUsers, { email: 1, employeeId: 1 });
+    assert.equal((await db.collection('qrsessions').listIndexes().toArray()).length, 1);
   });
 });

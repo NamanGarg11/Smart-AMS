@@ -4,6 +4,8 @@ Next.js frontend and Express/Mongoose backend. Start with [PLAN.md](PLAN.md) for
 
 ## Setup
 
+New QR sessions require the separate signing-key configuration in [QR-KEYS](docs/QR-KEYS.md). Replace the `.env.example` placeholder with a locally generated key or an injected hosting secret. Production startup rejects missing/invalid QR keys.
+
 The initial checks used Node 22.23.5 and npm 12.2.2. Install each application from its lockfile:
 
 ```sh
@@ -46,6 +48,8 @@ The small frontend test suite covers error-message handling; it is not a browser
 These checks do not establish support for 1,000 users, full feature parity, live-data readiness, or publication rights. Those gates remain in the roadmap.
 
 ## Database preflight and rollback
+
+Index creation is now explicit: pause writes, run backend `npm run migrate:indexes` for a read-only preview, resolve findings, then use `npm run migrate:indexes -- --apply` for the reviewed index changes. This includes existing account uniqueness as well as attendance/session invariants. Do not start a fresh application database without this migration. Run `npm run reconcile:sessions` in bounded batches for expiry recovery before auditing stale active sessions. See [the QR implementation evidence](docs/verification/M1-QR.md) for migration order and remaining limitations. No live migration has been performed.
 
 From the backend directory, run `npm run audit:data` against an explicitly chosen `MONGODB_URI` using a read-only database identity (or the local `.env`). It prints aggregate counts and capability booleans, never row IDs, names, emails, tokens or the URI. It uses the native driver without loading models or creating indexes. Exit 0 means no findings with the required unique index and transaction-capable topology; 2 means findings or missing prerequisites; 1 means the audit could not complete. See the [audit/rollback runbook and evidence](docs/verification/M1-SCANS.md).
 

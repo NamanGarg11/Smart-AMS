@@ -1,6 +1,6 @@
 # ADR-005: derived HMAC tokens and an explicit Stop contract
 
-Status: Approved — recommended grace/Stop defaults accepted by the user on 2026-11-28; HMAC/lifecycle implementation pending.
+Status: Implemented for signed tokens, pinned keys, approved grace, transactional lifecycle and retained evidence; boundary review/delay reconciliation remains incomplete. [Verification](../verification/M1-QR.md), [key operations](../QR-KEYS.md).
 
 Accountable owner: Project owner Naman Garg; backend lead and teacher reviewer remain unassigned.
 
