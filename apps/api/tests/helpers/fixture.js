@@ -40,6 +40,7 @@ export function fixtures({ overrides = false, failpoints = false } = {}) {
     }
   });
   beforeEach(async () => {
+    await mongoose.connection.collection('requestcounters').deleteMany({});
     await Promise.all([Attendance.deleteMany({}), QRSession.deleteMany({}), Lecture.deleteMany({}),
       mongoose.connection.collection('sessionevidences').deleteMany({})]);
     await mongoose.connection.collection('attendanceaudits').deleteMany({});

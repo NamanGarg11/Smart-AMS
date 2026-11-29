@@ -36,6 +36,7 @@ describe('authoritative attendance scans', { concurrency: false }, () => {
     if (replica) await replica.stop();
   });
   beforeEach(async () => {
+    await mongoose.connection.collection('requestcounters').deleteMany({});
     await Attendance.deleteMany({});
     await QRSession.deleteMany({});
     await Lecture.deleteMany({});
@@ -56,12 +57,13 @@ describe('authoritative attendance scans', { concurrency: false }, () => {
   }
   const mark = (qrData, user = student) => request('/api/attendance/mark', user, { qrData });
 
-  test('a valid scan inserts one row with acceptance metadata and makes no shared writes', async () => {
+  test('a valid scan inserts one attendance row without shared session or lecture writes', async () => {
     const { lecture, session, qrData } = await fixture();
     const writes = [];
     const client = mongoose.connection.getClient();
     const onCommand = event => {
-      if (['insert', 'update', 'findAndModify', 'delete'].includes(event.commandName)) writes.push(event.command);
+      if (['insert', 'update', 'findAndModify', 'delete'].includes(event.commandName) &&
+          event.command[event.commandName] !== 'requestcounters') writes.push(event.command);
     };
     client.on('commandStarted', onCommand);
     let result;

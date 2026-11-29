@@ -98,6 +98,8 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 
 **Transaction retry follow-up:** [Bounded transaction orchestration](verification/M1-TRANSACTION-BUDGETS.md) replaces the driver's long convenience retry loop at all six application call sites. Finite attempts and cooperative elapsed-budget checks prevent starting new attempts or committing an expired callback. In-flight commands and arbitrary callback work still require the separate HTTP response and late-operation fences.
 
+**Shared admission follow-up:** [Per-account request limits](verification/M1-REQUEST-LIMITS.md) implement Mongo-backed scan, QR polling/refresh, read and write quotas after authoritative authentication. Counter TTL cleanup is an explicit migration. Logout/revocation stay available, Stop is separate from QR polling, and campus IPs do not share a quota. Anonymous/bootstrap/edge protection, limiter-overhead capacity measurement and absolute HTTP deadlines remain open; no Redis purchase is implied.
+
 - [ ] Extract features in touched slices: thin route shells/controllers, service policies/use cases, focused models/queries, typed transport DTOs and OpenAPI. Convert backend slices to TypeScript with tests; keep public database/document types private.
 - [ ] Fix role destinations/valid navigation, auth-loading states, scanner array/rawValue adapter and camera/manual QR parity; use one in-flight submit and cancellation/stale-response handling.
 - [ ] Fix initial QR image/sessionId, server-derived countdown and cancellable display refresh; do not announce every tick. Add real pagination/totals/error/retry, matching toast renderer and safe CSV quoting/formula handling.

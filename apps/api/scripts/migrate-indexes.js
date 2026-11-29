@@ -42,6 +42,7 @@ export async function migrateIndexes(db, { apply = false } = {}) {
   await db.collection('authsessions').createIndex({ userId: 1, revokedAt: 1, absoluteExpiresAt: 1 }, { name: 'own_active_sessions' });
   await db.collection('authsessions').createIndex({ absoluteExpiresAt: 1 }, { expireAfterSeconds: 0, name: 'session_absolute_ttl' });
   await db.collection('authattempts').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: 'auth_attempt_ttl' });
+  await db.collection('requestcounters').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: 'request_counter_ttl' });
   return { ...result, applied: true };
 }
 

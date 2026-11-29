@@ -121,6 +121,9 @@ describe('read-only database audit', { concurrency: false }, () => {
     assert.equal((await auditDatabase(db)).indexes.attendanceStudentLectureUnique, true);
     assert.equal((await migrateIndexes(db, { apply: true })).applied, true);
     assert.equal((await db.collection('users').listIndexes().toArray()).filter(index => index.unique).length, 2);
+    const counterTtl = (await db.collection('requestcounters').listIndexes().toArray()).find(index => index.name === 'request_counter_ttl');
+    assert.equal(counterTtl.expireAfterSeconds, 0);
+    assert.deepEqual(counterTtl.key, { expiresAt: 1 });
   });
 
   test('migration rejects expired active conflicts before creating any unique indexes', async () => {

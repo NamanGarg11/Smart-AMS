@@ -1,6 +1,7 @@
 import { User } from '../models/index.js';
 import AuthSession from '../models/AuthSession.js';
 import { readSession, credentialTag, touchSession } from '../utils/browserSessions.js';
+import { limitAuthenticatedRequest } from './requestLimits.js';
 
 // Compatibility export name; bearer/JWT verification has been retired.
 export const authenticateToken = async (req, res, next) => {
@@ -14,8 +15,9 @@ export const authenticateToken = async (req, res, next) => {
       await AuthSession.updateOne({ _id: context.record._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
       return res.status(401).json({ success: false, message: 'Session is no longer valid. Sign in again' });
     }
-    await touchSession(req, res, context);
     req.user = user;
+    if (!await limitAuthenticatedRequest(req, res)) return;
+    await touchSession(req, res, context);
     req.authSession = context.record;
     next();
   } catch (error) {

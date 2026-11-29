@@ -38,6 +38,8 @@ The [database stage limits](docs/verification/M1-DATABASE-BOUNDS.md) cap connect
 
 Application transactions now use [bounded retry orchestration](docs/verification/M1-TRANSACTION-BUDGETS.md): up to three callback attempts and two commit calls, with an eight-second monotonic budget checked before new work and before commit. An uncertain commit is never resolved by replaying the callback. These checks cannot interrupt an operation already in flight; absolute HTTP response deadlines and late-operation fencing remain separate work.
 
+Authenticated requests now have [shared per-account admission limits](docs/verification/M1-REQUEST-LIMITS.md), backed by MongoDB rather than a process-local counter or shared campus-IP quota. Each fixed minute allows 30 scan attempts, 60 QR polling/refresh requests, 180 other reads and 60 other writes; Stop uses the write quota, independently of polling. Sign-out and own-session revocation remain available after quota exhaustion. A denied request returns 429/`Retry-After`; counter-storage failure returns 503 without clearing the session. Apply the reviewed explicit migration for the new request-counter TTL index before rollout. Anonymous/bootstrap/edge protection and capacity validation remain open.
+
 From `apps/api`:
 
 ```sh

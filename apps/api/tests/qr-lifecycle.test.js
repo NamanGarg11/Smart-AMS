@@ -92,13 +92,14 @@ describe('signed QR lifecycle and frozen roster', { concurrency: false }, () => 
     } finally { await mongoose.connection.db.command({ collMod: 'lectures', validator: {} }); }
   });
 
-  test('display refresh and status perform no shared writes and keep the pinned signing key', async () => {
+  test('display refresh and status make no business-state writes and keep the pinned signing key', async () => {
     const initial = await start(await f.lecture());
     const sessionId = initial.body.data.sessionId;
     process.env.QR_ACTIVE_KEY_ID = 'fixture_b';
     const writes = [];
     const client = mongoose.connection.getClient();
-    const track = event => { if (['insert', 'update', 'delete', 'findAndModify'].includes(event.commandName)) writes.push(event.commandName); };
+    const track = event => { if (['insert', 'update', 'delete', 'findAndModify'].includes(event.commandName) &&
+      event.command[event.commandName] !== 'requestcounters') writes.push(event.commandName); };
     client.on('commandStarted', track);
     try {
       for (const [path, method] of [['refresh', 'POST'], ['status', 'GET']]) {
@@ -155,7 +156,8 @@ describe('signed QR lifecycle and frozen roster', { concurrency: false }, () => 
     assert.equal((await mark(JSON.stringify(wrong))).status, 400);
     const writes = [];
     const client = mongoose.connection.getClient();
-    const track = event => { if (['insert', 'update', 'delete', 'findAndModify'].includes(event.commandName)) writes.push(event.command); };
+    const track = event => { if (['insert', 'update', 'delete', 'findAndModify'].includes(event.commandName) &&
+      event.command[event.commandName] !== 'requestcounters') writes.push(event.command); };
     client.on('commandStarted', track);
     try { assert.equal((await mark(started.body.data.qrData)).status, 200); }
     finally { client.off('commandStarted', track); }
