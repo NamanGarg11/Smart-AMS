@@ -3,12 +3,9 @@ import {
   Target,
   Users,
   Lightbulb,
-  Zap,
-  Shield,
   Rocket,
   CheckCircle,
   TrendingUp,
-  Calendar,
   BookOpen,
   Clock,
 } from "lucide-react";

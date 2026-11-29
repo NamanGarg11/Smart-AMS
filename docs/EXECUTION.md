@@ -25,6 +25,8 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 
 **Delivered maintenance slice:** [Dependency remediation and audit verification](verification/M1-DEPENDENCIES.md) records compatible upgrades and CI high/critical audit gates. Full characterization and phase acceptance remain open.
 
+**Frontend warning follow-up:** [Lint cleanup verification](verification/M1-LINT-CLEANUP.md) removes the remaining nine warnings and makes `npm run lint` reject new warnings. Historical warning counts in earlier records remain evidence of those earlier runs.
+
 ## Phase 2 — immediate P0 fixes and startup reliability (M1)
 
 - [x] Fix the missing `Lecture` import and stop regression **here**, with a test that both session and lecture reach consistent terminal state and failure does not leave half-applied state. Use transactional lifecycle update where necessary; do not wait for M3.

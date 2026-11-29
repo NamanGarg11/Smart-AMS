@@ -1,6 +1,7 @@
 'use client';
 import type { QRDisplayData } from '@/types';
 import axios from 'axios';
+import Image from 'next/image';
 import { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { qrApi } from '@/lib/api';
@@ -134,11 +135,14 @@ export function QRDisplay({ sessionId, initialData }: QRDisplayProps) {
         {/* QR Code Display */}
         {active ? (
           <div className="mb-6">
-            {canScan ? (
+            {canScan && qrData.qrCodeDataURL ? (
             <div className="bg-white p-4 rounded-xl border-4 border-gray-200 inline-block">
-              <img
+              <Image
                 src={qrData.qrCodeDataURL}
                 alt="Attendance QR Code"
+                width={256}
+                height={256}
+                unoptimized
                 className="w-64 h-64 mx-auto"
               />
             </div>

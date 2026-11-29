@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { lectureApi } from '@/lib/api';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ArrowLeft, BookOpen, Calendar, Clock, Users, User, Building } from 'lucide-react';
+import { BookOpen, Calendar, Users, User, Building } from 'lucide-react';
 
 export default function CreateLecturePage() {
   const { user } = useAuth();
