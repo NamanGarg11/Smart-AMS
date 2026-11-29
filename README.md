@@ -34,6 +34,8 @@ The [teacher attendance CSV export](docs/verification/M2-CSV.md) quotes embedded
 
 [Student schedule/dashboard verification](docs/verification/M2-STUDENT-READS.md) covers Asia/Kolkata date boundaries, Today/All dates filters, bounded server pagination, full preview counts and explicit read failures. Student access continues to use frozen membership or an actual current cohort; the schedule endpoint excludes deleted lectures while attendance reports preserve retained history.
 
+The private [API client budget](docs/verification/M1-CLIENT-DEADLINES.md) includes CSRF preparation and HTTP dispatch, capped at ten seconds. Timeout/cancellation does not automatically replay a mutation or prove the server rolled it back. Server/DB execution deadlines and wider release checks remain open.
+
 From `smart-attendance-backend`:
 
 ```sh

@@ -1,10 +1,14 @@
-import axios from 'axios';
+import axios, { AxiosError, CanceledError, type InternalAxiosRequestConfig } from 'axios';
 import type { RegistrationInput, LectureInput, QueryParams } from '@/types';
 
-// Create axios instance
+const requestLimitMs = 10000;
+
+// One client budget includes CSRF preparation and the dispatched HTTP request.
 export const api = axios.create({
   baseURL: '', // Same-origin /api; backend routing belongs to the server/ingress.
   withCredentials: true,
+  timeout: requestLimitMs,
+  timeoutErrorMessage: 'Request timed out. Check the result before retrying.',
   headers: {
     'Content-Type': 'application/json',
   },
@@ -30,10 +34,39 @@ async function getCsrf() {
   }
   return csrfRequest;
 }
+
+function csrfWithinBudget(config: InternalAxiosRequestConfig, budget: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const signal = config.signal;
+    let settled = false;
+    const finish = (settle: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener?.('abort', cancel);
+      settle();
+    };
+    const cancel = () => finish(() => reject(new CanceledError('Request cancelled', config)));
+    const timer = setTimeout(() => finish(() => reject(new AxiosError('Session verification timed out. Please retry.', 'ECONNABORTED', config))), budget);
+    signal?.addEventListener?.('abort', cancel);
+    if (signal?.aborted) { cancel(); return; }
+    // Each caller can stop waiting without cancelling another caller's bootstrap.
+    getCsrf().then(token => finish(() => resolve(token)), failure => finish(() => reject(failure)));
+  });
+}
+
 api.interceptors.request.use(async config => {
+  const started = performance.now();
+  const requested = config.timeout ?? requestLimitMs;
+  const budget = Number.isFinite(requested) && requested > 0 ? Math.min(requested, requestLimitMs) : requestLimitMs;
+  config.timeout = budget;
+  if (config.signal?.aborted) throw new CanceledError('Request cancelled', config);
   const generation = authGeneration;
-  if (!['get', 'head', 'options'].includes(config.method || 'get')) config.headers['X-CSRF-Token'] = await getCsrf();
+  if (!['get', 'head', 'options'].includes(config.method || 'get')) config.headers['X-CSRF-Token'] = await csrfWithinBudget(config, budget);
   if (generation !== authGeneration) throw new Error('Session changed. Review before retrying.');
+  const remaining = budget - (performance.now() - started);
+  if (remaining <= 0) throw new AxiosError('Request timed out before it could be sent. Please retry.', 'ECONNABORTED', config);
+  config.timeout = Math.max(1, Math.ceil(remaining));
   requestGenerations.set(config, generation);
   return config;
 });
