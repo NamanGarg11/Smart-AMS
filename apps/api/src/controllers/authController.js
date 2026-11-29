@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { User } from '../models/index.js';
 import AuthSession from '../models/AuthSession.js';
 import { credentialTag, csrfFor, readSession, issueSession, sessionCookie, clearSessionCookie, limitAuthAttempt } from '../utils/browserSessions.js';
+import { admitRequest } from '../utils/requestQuota.js';
 import { reportOptions } from '../utils/reportQueries.js';
 import { runTransaction, sendTransactionFailure } from '../utils/transactions.js';
 
@@ -31,7 +32,12 @@ export async function getCsrf(req, res) {
       throw fail(403, 'Request origin is not trusted');
     }
     let context = await readSession(req);
-    if (!context) {
+    if (context) {
+      if (!await admitRequest(req, res, ['csrf-context-v1', context.record.publicId], 60)) return;
+    } else {
+      // Only new anonymous allocations share an IP quota. req.ip inherits the
+      // explicit TRUST_PROXY policy; authenticated API admission stays per account.
+      if (!await admitRequest(req, res, ['csrf-allocation-v1', req.ip], 2000)) return;
       const issued = await issueSession();
       sessionCookie(req, res, issued.token, issued.record);
       context = issued;
