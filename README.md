@@ -30,6 +30,8 @@ Report APIs use completed lectures with frozen eligible rosters; present + late 
 
 The [teacher attendance CSV export](docs/verification/M2-CSV.md) quotes embedded data, uses IST timestamps and prefixes formula-like values for spreadsheet viewing. Those protective tabs remain in programmatic imports; the download includes all statuses regardless of the on-screen filter.
 
+[Teacher dashboard/list verification](docs/verification/M2-TEACHER-READS.md) covers full-scope totals, live QR counts, weighted completed-roster attendance, bounded Date/Status sorting and pagination, unknown-roster warnings and real session links. The teacher collection endpoint accepts only documented scalar filters; unsupported attendance sorting remains disabled. Full milestones and release gates remain open.
+
 From `smart-attendance-backend`:
 
 ```sh

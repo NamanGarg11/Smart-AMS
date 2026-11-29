@@ -31,6 +31,17 @@ export interface Lecture {
   totalStudents: number;
   presentStudents: number;
   absentStudents: number;
+  lateStudents: number;
+  attendedStudents: number;
+  attendancePercentage: number | null;
+  rosterCoverage: 'frozen' | 'unknown';
+  activeQrSessionId?: string | null;
+}
+
+export interface TeacherLecturePage {
+  lectures: Lecture[];
+  summary: { totalLectures: number; activeSessions: number };
+  pagination: { current: number; pages: number; total: number };
 }
 
 export interface AttendanceRecord {

@@ -1,7 +1,8 @@
 import { Lecture, User, QRSession } from '../models/index.js';
 import { startSession, isEligibleStudent } from '../utils/sessionLifecycle.js';
 import { displaySession } from '../utils/qrGenerator.js';
-import { withAttendanceCounts } from '../utils/lectureAttendance.js';
+import { withAttendanceCounts, liveQrFilter } from '../utils/lectureAttendance.js';
+import { reportOptions } from '../utils/reportQueries.js';
 
 // @desc    Create new lecture
 // @route   POST /api/lectures
@@ -82,25 +83,39 @@ export const createLecture = async (req, res) => {
 // @access  Private (Teachers)
 export const getTeacherLectures = async (req, res) => {
   try {
-    const { page = 1, limit = 10, status, class: filterClass } = req.query;
+    if (Object.keys(req.query).some(key => !['page', 'limit', 'status', 'class', 'sortBy'].includes(key))) {
+      throw Object.assign(new Error('Invalid lecture filters'), { status: 400 });
+    }
+    const { page, limit, class: filterClass } = reportOptions(req.query);
+    const { status, sortBy = 'date' } = req.query;
+    if ((status !== undefined && (typeof status !== 'string' || !['scheduled', 'active', 'completed', 'cancelled'].includes(status))) ||
+        typeof sortBy !== 'string' || !['date', 'status'].includes(sortBy)) {
+      throw Object.assign(new Error('Invalid lecture filters'), { status: 400 });
+    }
 
     // Build filter
-    let filter = { teacherId: req.user._id, deletedAt: null };
+    const filter = { teacherId: req.user._id, deletedAt: null };
     if (status) filter.status = status;
     if (filterClass) filter.class = filterClass;
 
-    // Get lectures with pagination
-    const lectures = await Lecture.find(filter)
-      .sort({ date: -1, startTime: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
-
-    const total = await Lecture.countDocuments(filter);
+    const [lectures, total, active] = await Promise.all([
+      Lecture.find(filter).sort(sortBy === 'status' ? { status: 1, date: -1, startTime: -1, _id: -1 } : { date: -1, startTime: -1, _id: -1 })
+        .limit(limit).skip((page - 1) * limit),
+      Lecture.countDocuments(filter),
+      QRSession.aggregate([
+        { $match: liveQrFilter() },
+        { $lookup: { from: 'lectures', localField: 'lectureId', foreignField: '_id', as: 'lecture' } },
+        { $unwind: '$lecture' },
+        { $match: Object.fromEntries(Object.entries(filter).map(([key, value]) => ['lecture.' + key, value])) },
+        { $group: { _id: '$lectureId' } }, { $count: 'count' },
+      ]),
+    ]);
 
     res.json({
       success: true,
       data: {
         lectures: await withAttendanceCounts(lectures),
+        summary: { totalLectures: total, activeSessions: active[0]?.count || 0 },
         pagination: {
           current: page,
           pages: Math.ceil(total / limit),
@@ -110,10 +125,10 @@ export const getTeacherLectures = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Get lectures error:', error);
-    res.status(500).json({
+    if (error.status !== 400) console.error('Get lectures failed', { code: error.code || error.name });
+    res.status(error.status === 400 ? 400 : 500).json({
       success: false,
-      message: 'Error fetching lectures'
+      message: error.status === 400 ? 'Invalid lecture filters' : 'Error fetching lectures'
     });
   }
 };

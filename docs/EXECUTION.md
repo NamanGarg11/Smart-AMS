@@ -53,7 +53,7 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 - [ ] Inspect real indexes/data, use projections/lean reads where virtuals are explicitly mapped, replace repeated array joins, and preserve deleted-parent history.
 - [ ] Candidate indexes: Attendance student+markedAt+ID, lecture+status; teacher/cohort lecture date+ID; eligible roster; one-active QR. Add unique lecture keys only after intended day/scope and duplicate audit are agreed.
 
-**Delivered slices:** [report API/index/coverage evidence](verification/M2-REPORTS.md), [report presentation/planner evidence](verification/AI1-PLANNER.md) and [attendance CSV export checks](verification/M2-CSV.md). Live-data/index migration, broader teacher-dashboard aggregates, lecture-list pagination and capacity measurements remain open.
+**Delivered slices:** [report API/index/coverage evidence](verification/M2-REPORTS.md), [report presentation/planner evidence](verification/AI1-PLANNER.md), [attendance CSV export checks](verification/M2-CSV.md) and [teacher dashboard/list checks](verification/M2-TEACHER-READS.md). Live-data/index migration, broader student-list/print/accessibility acceptance, attendance sorting and capacity measurements remain open.
 
 **References:** ADR-004/010, backend attendance/lecture controllers and schema indexes, Mongoose lean docs. **Verify:** fixture-oracle reports, all-present/mixed/no-roster/multi-page/deleted/midnight cases; before/after explain/latency evidence. **Guard/rollback:** named reversible index migrations; no destructive sync at startup, guessed historical enrollment or cache hiding wrong results.
 
