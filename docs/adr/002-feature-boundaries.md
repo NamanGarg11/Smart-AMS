@@ -11,7 +11,7 @@ Updated: 2026-11-28.
 Proposed incremental backend destination:
 
 ```text
-smart-attendance-backend/
+apps/api/
   src/
     app.ts                      # middleware/router composition; no listen()
     server.ts                   # validated config, await DB, HTTP lifecycle

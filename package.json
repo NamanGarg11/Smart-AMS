@@ -1,0 +1,16 @@
+{
+  "name": "smart-ams",
+  "private": true,
+  "scripts": {
+    "setup": "npm ci --prefix apps/api && npm ci --prefix apps/web",
+    "dev:api": "npm run dev --prefix apps/api",
+    "dev:web": "npm run dev --prefix apps/web",
+    "test:api": "npm test --prefix apps/api",
+    "test:web": "npm test --prefix apps/web",
+    "test": "npm run test:api && npm run test:web",
+    "test:browser": "npm run test:browser --prefix apps/web",
+    "typecheck": "npm run typecheck --prefix apps/web",
+    "lint": "npm run lint --prefix apps/web",
+    "build": "npm run build --prefix apps/web"
+  }
+}

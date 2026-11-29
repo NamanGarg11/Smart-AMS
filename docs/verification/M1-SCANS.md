@@ -37,7 +37,7 @@ Existing duplicate Mongoose index warnings and the frontend TypeScript test modu
 
 Pre-commit recheck (2026-11-28): backend 33/33 and frontend 2/2 tests passed; frontend typecheck, lint (25 existing warnings) and the full production build passed. This fresh build supersedes the earlier build-recheck limitation above.
 
-From `smart-attendance-backend`, run `npm run audit:data` with the intended `MONGODB_URI` already selected (or in local `.env`). Prefer a read-only database identity. Do not paste connection strings into tickets or logs. The script loads no application models, performs no repair/index creation, and emits only counts, index presence and topology capability. Errors omit raw driver messages and connection strings.
+From `apps/api`, run `npm run audit:data` with the intended `MONGODB_URI` already selected (or in local `.env`). Prefer a read-only database identity. Do not paste connection strings into tickets or logs. The script loads no application models, performs no repair/index creation, and emits only counts, index presence and topology capability. Errors omit raw driver messages and connection strings.
 
 The audit reports duplicate student/lecture attendance groups and extra rows, duplicate **live** QR sessions per lecture, expired sessions still flagged active, orphan attendance lecture/student references, orphan QR lecture references and legacy present-counter mismatches. It also verifies an actual unconditional, non-sparse unique student/lecture index and whether the connected topology supports transactions. Expired active rows must also be reviewed before any partial `isActive` unique index, even though they are not included in the live-conflict count.
 

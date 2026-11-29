@@ -11,14 +11,14 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: smart-attendance-backend
+        working-directory: apps/api
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: '22.23.5'
           cache: npm
-          cache-dependency-path: smart-attendance-backend/package-lock.json
+          cache-dependency-path: apps/api/package-lock.json
       - name: Cache disposable MongoDB binary
         uses: actions/cache@v5
         with:
@@ -33,14 +33,14 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: smart-attendance-frontend
+        working-directory: apps/web
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: '22.23.5'
           cache: npm
-          cache-dependency-path: smart-attendance-frontend/package-lock.json
+          cache-dependency-path: apps/web/package-lock.json
       - name: Cache browser integration MongoDB binary
         uses: actions/cache@v5
         with:
@@ -52,7 +52,7 @@ jobs:
           path: /tmp/sih-zxing-wasm
           key: zxing-reader-2.1.2-${{ runner.arch }}
       - run: npm ci
-      - run: npm ci --prefix ../smart-attendance-backend
+      - run: npm ci --prefix ../api
       - run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm run lint

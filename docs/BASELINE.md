@@ -49,15 +49,15 @@ Allowed starting APIs/patterns: existing `express.Router`, role middleware, Mong
 
 ### Existing patterns worth retaining
 
-- `smart-attendance-backend/routes/lecture.js:20`: authenticated route composition.
-- `smart-attendance-backend/controllers/lectureController.js:225`: teacher ownership check to centralize.
-- `smart-attendance-backend/controllers/attendanceController.js:42`: student cohort authorization to reuse.
-- `smart-attendance-backend/models/Attendance.js:96`: existing unique student/lecture constraint.
-- `smart-attendance-backend/models/User.js:76`: password hashing and safe serialization; retain their behavior during extraction.
-- `smart-attendance-backend/controllers/lectureController.js:338`: existing QR payload/image/timing contract.
-- `smart-attendance-frontend/src/lib/api.ts:7`: single transport seam to strengthen.
-- `smart-attendance-frontend/src/components/layout/Navigation.tsx:24`: canonical role-specific route destinations.
-- `smart-attendance-frontend/src/app/teacher/attendance/[lectureId]/page.tsx:62`: independent reads already run together; use this pattern outside transactions.
+- `apps/api/src/routes/lecture.js:20`: authenticated route composition.
+- `apps/api/src/controllers/lectureController.js:225`: teacher ownership check to centralize.
+- `apps/api/src/controllers/attendanceController.js:42`: student cohort authorization to reuse.
+- `apps/api/src/models/Attendance.js:96`: existing unique student/lecture constraint.
+- `apps/api/src/models/User.js:76`: password hashing and safe serialization; retain their behavior during extraction.
+- `apps/api/src/controllers/lectureController.js:338`: existing QR payload/image/timing contract.
+- `apps/web/src/lib/api.ts:7`: single transport seam to strengthen.
+- `apps/web/src/components/layout/Navigation.tsx:24`: canonical role-specific route destinations.
+- `apps/web/src/app/teacher/attendance/[lectureId]/page.tsx:62`: independent reads already run together; use this pattern outside transactions.
 
 ### Exit criteria
 
@@ -129,7 +129,7 @@ References are to the unchanged baseline; line numbers may move during implement
 
 | Priority | Evidence | Consequence and planned response |
 | --- | --- | --- |
-| P0 | `smart-attendance-backend/middleware/auth.js:9`, `:28`, `:41`; `middleware/validation.js:11` | Logs expose bearer headers/tokens/claims; rejected input values can expose passwords. Remove/redact sensitive values before adding observability. |
+| P0 | `apps/api/src/middleware/auth.js:9`, `:28`, `:41`; `middleware/validation.js:11` | Logs expose bearer headers/tokens/claims; rejected input values can expose passwords. Remove/redact sensitive values before adding observability. |
 | P0 | Backend `controllers/qrController.js:7`, `:71` | QR refresh/status check role without session ownership. Reuse owner policy and test cross-teacher access. |
 | P0 | Backend `controllers/lectureController.js:241` | Update passes unrestricted `req.body` into a model update. Allowlist editable fields; protect owner, status and counters. |
 | P0 | Backend `controllers/attendanceController.js:64`, `:83`, `:93` | Attendance, session scan array, and lecture counter update independently. Failures/retries yield partial results. Establish one authority and transactional lifecycle protection. |

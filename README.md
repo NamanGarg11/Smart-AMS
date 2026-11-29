@@ -2,21 +2,19 @@
 
 Next.js frontend and Express/Mongoose backend. Start with [PLAN.md](PLAN.md) for milestones and open decisions, [the ADR index](docs/adr/README.md) for architecture, and [execution details](docs/EXECUTION.md) for remaining work.
 
+Application code lives in `apps/api` and `apps/web`, following the CPMS Platform `apps/` convention. See [the repository structure](docs/STRUCTURE.md) for folder responsibilities, command shortcuts and deployment path changes.
+
 ## Setup
 
 New QR sessions require the separate signing-key configuration in [QR-KEYS](docs/QR-KEYS.md). Replace the `.env.example` placeholder with a locally generated key or an injected hosting secret. Production startup rejects missing/invalid QR keys.
 
-The initial checks used Node 22.23.5 and npm 12.2.2. Install each application from its lockfile:
+The initial checks used Node 22.23.5 and npm 12.2.2. Each application keeps its own lockfile. From the repository root, install both with:
 
 ```sh
-cd smart-attendance-backend
-npm ci
+npm run setup
 ```
 
-```sh
-cd smart-attendance-frontend
-npm ci
-```
+Alternatively, install them separately from the root with `npm ci --prefix apps/api` and `npm ci --prefix apps/web`.
 
 Copy each application's `.env.example` to `.env` or `.env.local` as appropriate and replace placeholders locally. Never commit real credentials. The application database must be a MongoDB replica set: stopping a QR session updates the session and lecture transactionally. A standalone MongoDB server does not support that operation. A managed replica-set connection can be used instead of the local example.
 
@@ -36,7 +34,7 @@ The [teacher attendance CSV export](docs/verification/M2-CSV.md) quotes embedded
 
 The private [API client budget](docs/verification/M1-CLIENT-DEADLINES.md) includes CSRF preparation and HTTP dispatch, capped at ten seconds. Timeout/cancellation does not automatically replay a mutation or prove the server rolled it back. Server/DB execution deadlines and wider release checks remain open.
 
-From `smart-attendance-backend`:
+From `apps/api`:
 
 ```sh
 npm test
@@ -44,7 +42,7 @@ npm test
 
 This starts a disposable MongoDB 8.2.6 replica set and loopback HTTP server using synthetic fixtures. It does not connect to the application's configured database. The first run downloads a platform binary to `/tmp/sih-mongodb-binaries`; it needs download access, compatible MongoDB system libraries, and permission to start local processes/listeners. Later runs reuse that binary. The [CI workflow](.github/workflows/checks.yml) caches it by MongoDB version, runner architecture and Ubuntu version, alongside npm lockfile caches. Hosted CI has not yet been run; local evidence is below.
 
-From `smart-attendance-frontend`:
+From `apps/web`:
 
 ```sh
 npm run typecheck
