@@ -1,6 +1,7 @@
 import { generateNewToken, stopQRSession, displaySession } from '../utils/qrGenerator.js';
 import { QRSession, Attendance } from '../models/index.js';
 import SessionEvidence from '../models/SessionEvidence.js';
+import { sendTransactionFailure } from '../utils/transactions.js';
 
 // Match the existing Stop policy before reading or mutating live token data.
 const findOwnedSession = async (req, res) => {
@@ -39,6 +40,7 @@ export const refreshQRToken = async (req, res) => {
     });
 
   } catch (error) {
+    if (sendTransactionFailure(res, error)) return;
     console.error('Refresh QR token failed', { code: error.code || error.name });
     const ended = error.code === 'QR_SESSION_ENDED';
     if (!ended) res.set('Retry-After', '1');
@@ -66,6 +68,7 @@ export const stopQR = async (req, res) => {
     });
 
   } catch (error) {
+    if (sendTransactionFailure(res, error)) return;
     console.error('Stop QR session failed', { code: error.code || error.name });
     res.status(500).json({
       success: false,
@@ -97,6 +100,7 @@ export const getQRStatus = async (req, res) => {
     } });
 
   } catch (error) {
+    if (sendTransactionFailure(res, error)) return;
     console.error('Get QR status failed', { code: error.code || error.name });
     res.status(500).json({
       success: false,

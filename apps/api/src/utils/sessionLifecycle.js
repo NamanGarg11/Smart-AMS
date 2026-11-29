@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Lecture, QRSession, User } from '../models/index.js';
 import SessionEvidence from '../models/SessionEvidence.js';
 import { readQRKeys } from './qrProtocol.js';
-import { DATABASE_MAX_TIME_MS } from '../config/database.js';
+import { runTransaction } from './transactions.js';
 
 const failure = (status, message) => ({ status, message });
 
@@ -43,7 +43,7 @@ async function finish(session, transaction, reason) {
 
 export async function startSession(lectureId, teacherId) {
   const ring = readQRKeys();
-  return QRSession.db.transaction(async transaction => {
+  return runTransaction(QRSession.db, async transaction => {
     const lecture = await Lecture.findById(lectureId).session(transaction);
     if (!lecture || lecture.deletedAt) return failure(404, 'Lecture not found');
     if (!lecture.teacherId.equals(teacherId)) return failure(403, 'Access denied');
@@ -75,16 +75,16 @@ export async function startSession(lectureId, teacherId) {
     await SessionEvidence.create([{ _id: sessionId, lectureId: lecture._id, teacherId,
       protocol: session.protocol, keyId: session.keyId, startTime, expiresAt: endTime }], { session: transaction });
     return { session, lecture, reused: false };
-  }, { maxCommitTimeMS: DATABASE_MAX_TIME_MS });
+  });
 }
 
 export async function stopSession(sessionId, reason = 'stopped') {
-  return QRSession.db.transaction(async transaction => {
+  return runTransaction(QRSession.db, async transaction => {
     const session = await QRSession.findOne({ sessionId }).session(transaction);
     if (!session) return finishRetained(await SessionEvidence.findById(sessionId).session(transaction), transaction, reason);
     if (!session.isActive) return session;
     return finish(session, transaction, reason);
-  }, { maxCommitTimeMS: DATABASE_MAX_TIME_MS });
+  });
 }
 
 export async function reconcileExpiredSessions(limit = 100) {

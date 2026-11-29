@@ -96,6 +96,8 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 
 **Database stage follow-up:** [Database wait and execution bounds](verification/M1-DATABASE-BOUNDS.md) cover pool/socket waits, supported query/aggregation execution and transaction commit commands, with the patched MongoDB 6.22 driver. These limits do not bound a whole request, transaction callback or the driver's transaction retry window. Total handler/transaction budgets and broader shared abuse limits remain open.
 
+**Transaction retry follow-up:** [Bounded transaction orchestration](verification/M1-TRANSACTION-BUDGETS.md) replaces the driver's long convenience retry loop at all six application call sites. Finite attempts and cooperative elapsed-budget checks prevent starting new attempts or committing an expired callback. In-flight commands and arbitrary callback work still require the separate HTTP response and late-operation fences.
+
 - [ ] Extract features in touched slices: thin route shells/controllers, service policies/use cases, focused models/queries, typed transport DTOs and OpenAPI. Convert backend slices to TypeScript with tests; keep public database/document types private.
 - [ ] Fix role destinations/valid navigation, auth-loading states, scanner array/rawValue adapter and camera/manual QR parity; use one in-flight submit and cancellation/stale-response handling.
 - [ ] Fix initial QR image/sessionId, server-derived countdown and cancellable display refresh; do not announce every tick. Add real pagination/totals/error/retry, matching toast renderer and safe CSV quoting/formula handling.

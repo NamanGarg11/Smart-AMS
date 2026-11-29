@@ -1,7 +1,7 @@
 import { Attendance, Lecture } from '../models/index.js';
 import AttendanceAudit from '../models/AttendanceAudit.js';
 import { reportOptions } from '../utils/reportQueries.js';
-import { DATABASE_MAX_TIME_MS } from '../config/database.js';
+import { runTransaction, sendTransactionFailure } from '../utils/transactions.js';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const snapshot = row => row ? { status: row.status, revision: row.revision || 0, markedBy: row.markedBy, markedAt: row.markedAt } : null;
@@ -20,7 +20,7 @@ function input(body) {
 export async function overrideAttendance(req, res) {
   try {
     const { status, reason, expectedRevision } = input(req.body);
-    const row = await Attendance.db.transaction(async session => {
+    const row = await runTransaction(Attendance.db, async session => {
       const lecture = await Lecture.findById(req.params.lectureId).session(session);
       if (!lecture) throw fail(404, 'Lecture not found');
       if (!lecture.teacherId.equals(req.user._id)) throw fail(403, 'Access denied');
@@ -58,9 +58,10 @@ export async function overrideAttendance(req, res) {
         reason, requestId: req.id, before, after: snapshot(corrected), createdAt: now }], { session });
       return { id: corrected._id, status: corrected.status, source: corrected.source,
         revision: corrected.revision, lastCorrectedAt: corrected.lastCorrectedAt };
-    }, { maxCommitTimeMS: DATABASE_MAX_TIME_MS });
+    });
     res.set('Cache-Control', 'no-store').json({ success: true, data: { attendance: row } });
   } catch (error) {
+    if (sendTransactionFailure(res, error)) return;
     const conflict = error.code === 11000 && error.keyPattern?.studentId === 1 && error.keyPattern?.lectureId === 1;
     if (!error.status && !conflict) console.error('Attendance correction failed', { code: error.code || error.name, requestId: req.id });
     res.status(error.status || (conflict ? 409 : 500)).json({ success: false,

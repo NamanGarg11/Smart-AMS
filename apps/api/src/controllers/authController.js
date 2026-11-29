@@ -3,7 +3,7 @@ import { User } from '../models/index.js';
 import AuthSession from '../models/AuthSession.js';
 import { credentialTag, csrfFor, readSession, issueSession, sessionCookie, clearSessionCookie, limitAuthAttempt } from '../utils/browserSessions.js';
 import { reportOptions } from '../utils/reportQueries.js';
-import { DATABASE_MAX_TIME_MS } from '../config/database.js';
+import { runTransaction, sendTransactionFailure } from '../utils/transactions.js';
 
 const DUMMY_HASH = '$2b$12$SSXSIb.TaghuB5R/JivisuDeNEBSAHab8WAREiN5v4dUsD4a57V2u';
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -11,6 +11,7 @@ const userDTO = user => ({ id: user._id, name: user.name, email: user.email, emp
   role: user.role, department: user.department, ...(user.role === 'student' ? { class: user.class, section: user.section } : {}),
   profileImage: user.profileImage, createdAt: user.createdAt });
 function errorResponse(req, res, error) {
+  if (sendTransactionFailure(res, error)) return;
   if (!error.status) console.error('Authentication service failed', { code: error.code || error.name, requestId: req.id });
   if (error.retryAfter) res.set('Retry-After', String(error.retryAfter));
   const duplicate = error.code === 11000;
@@ -43,11 +44,11 @@ export async function registerUser(req, res) {
     if (req.body.role !== 'student') throw fail(403, 'Teacher accounts are institution-managed. Contact your institution');
     const { name, email, employeeId, password, department, class: userClass, section } = req.body;
     await limitAuthAttempt(req, 'register', email);
-    const result = await User.db.transaction(async transaction => {
+    const result = await runTransaction(User.db, async transaction => {
       const [user] = await User.create([{ name, email, employeeId, password, role: 'student', department, class: userClass, section }], { session: transaction });
       const issued = await issueSession(user, req.browserSession, transaction);
       return { user, issued };
-    }, { maxCommitTimeMS: DATABASE_MAX_TIME_MS });
+    });
     signedIn(req, res, result.user, result.issued, 201);
   } catch (error) { errorResponse(req, res, error); }
 }
@@ -59,14 +60,14 @@ export async function loginUser(req, res) {
     const checked = await User.findOne({ email });
     const valid = await bcrypt.compare(password, checked?.password || DUMMY_HASH);
     if (!checked || !checked.isActive || !valid) throw fail(401, 'Invalid email or password');
-    const result = await User.db.transaction(async transaction => {
+    const result = await runTransaction(User.db, async transaction => {
       const user = await User.findById(checked._id).session(transaction);
       if (!user?.isActive || credentialTag(user) !== credentialTag(checked)) throw fail(401, 'Invalid email or password');
       // Serialize login with logout-all; sessions pin the current durable epoch.
       await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } }, { session: transaction });
       const issued = await issueSession(user, req.browserSession, transaction);
       return { user, issued };
-    }, { maxCommitTimeMS: DATABASE_MAX_TIME_MS });
+    });
     signedIn(req, res, result.user, result.issued);
   } catch (error) { errorResponse(req, res, error); }
 }
@@ -85,10 +86,10 @@ export async function logoutUser(req, res) {
 
 export async function logoutAll(req, res) {
   try {
-    await User.db.transaction(async transaction => {
+    await runTransaction(User.db, async transaction => {
       await User.updateOne({ _id: req.user._id }, { $inc: { sessionVersion: 1 } }, { session: transaction });
       await AuthSession.updateMany({ userId: req.user._id, revokedAt: null }, { $set: { revokedAt: new Date() } }, { session: transaction });
-    }, { maxCommitTimeMS: DATABASE_MAX_TIME_MS });
+    });
     clearSessionCookie(req, res);
     res.json({ success: true, message: 'All sessions signed out', data: { csrfToken: null } });
   } catch (error) { errorResponse(req, res, error); }

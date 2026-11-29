@@ -3,6 +3,7 @@ import { startSession, isEligibleStudent } from '../utils/sessionLifecycle.js';
 import { displaySession } from '../utils/qrGenerator.js';
 import { withAttendanceCounts, liveQrFilter } from '../utils/lectureAttendance.js';
 import { reportOptions } from '../utils/reportQueries.js';
+import { sendTransactionFailure } from '../utils/transactions.js';
 
 // @desc    Create new lecture
 // @route   POST /api/lectures
@@ -345,6 +346,7 @@ export const startQRSession = async (req, res) => {
       data: { ...display, startTime: result.session.startTime, endTime: result.session.endTime,
         duration: 60000, refreshInterval: 6000, reused: result.reused } });
   } catch (error) {
+    if (sendTransactionFailure(res, error)) return;
     console.error('Start QR session failed', { code: error.code || error.name });
     res.status(error.code === 'QR_CONFIG' ? 503 : 500).json({ success: false, message: 'Unable to start QR session' });
   }

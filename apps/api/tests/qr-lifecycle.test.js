@@ -6,7 +6,7 @@ import { fixtures } from './helpers/fixture.js';
 import { reconcileExpiredSessions } from '../src/utils/sessionLifecycle.js';
 
 describe('signed QR lifecycle and frozen roster', { concurrency: false }, () => {
-  const f = fixtures();
+  const f = fixtures({ failpoints: true });
   const start = lecture => f.request(`/api/lectures/${lecture._id}/start-qr`, { method: 'POST' });
   const mark = (qrData, user = f.student) => f.request('/api/attendance/mark', { user, method: 'POST', body: { qrData } });
   const evidence = id => mongoose.connection.collection('sessionevidences').findOne({ _id: id });
@@ -52,6 +52,32 @@ describe('signed QR lifecycle and frozen roster', { concurrency: false }, () => 
       assert.ok(commits.every(command => command.maxTimeMS > 0 && command.maxTimeMS <= 3000),
         'lifecycle commits must carry a server execution limit');
     } finally { client.off('commandStarted', track); }
+  });
+
+  test('an uncertain Stop commit returns review guidance instead of a generic error or blind retry', async t => {
+    t.mock.method(console, 'error', () => {});
+    const started = await start(await f.lecture());
+    assert.equal(started.status, 200);
+    const admin = mongoose.connection.db.admin();
+    const client = mongoose.connection.getClient();
+    let transactionSession;
+    const track = event => { if (event.commandName === 'commitTransaction') transactionSession = event.command.lsid; };
+    client.on('commandStarted', track);
+    await admin.command({ configureFailPoint: 'failCommand', mode: { times: 6 },
+      data: { failCommands: ['commitTransaction'], errorCode: 91, errorLabels: ['UnknownTransactionCommitResult'] } });
+    try {
+      const response = await f.request(`/api/qr/stop/${started.body.data.sessionId}`, { method: 'POST' });
+      assert.equal(response.status, 503);
+      assert.equal(response.body.code, 'TRANSACTION_UNCERTAIN');
+      assert.match(response.body.message, /Check the result before retrying/);
+      assert.doesNotMatch(JSON.stringify(response.body), /Mongo|WriteConcern|lsid|codeName/);
+    } finally {
+      client.off('commandStarted', track);
+      await admin.command({ configureFailPoint: 'failCommand', mode: 'off' });
+      // The failpoint rejected every commit without executing it; release only
+      // this owned synthetic transaction before the next fixture cleanup.
+      if (transactionSession) await admin.command({ killSessions: [transactionSession] });
+    }
   });
 
   test('failed start rolls back session, evidence and lecture state', async t => {

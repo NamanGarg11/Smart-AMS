@@ -36,6 +36,8 @@ The private [API client budget](docs/verification/M1-CLIENT-DEADLINES.md) includ
 
 The [database stage limits](docs/verification/M1-DATABASE-BOUNDS.md) cap connection-pool waits at one second and socket inactivity at five seconds. Supported Mongoose queries/aggregations and application transaction commit commands have a three-second server execution cap; selection/connect limits remain five seconds. These are separate stage limits, not an end-to-end request or transaction deadline. A timed-out write can still have committed: review its result before an explicit retry. Do not add deprecated `timeoutMS` or `timeoutMode` settings to `MONGODB_URI`; startup rejects them. Broader shared abuse limits and total handler/transaction budgets remain open.
 
+Application transactions now use [bounded retry orchestration](docs/verification/M1-TRANSACTION-BUDGETS.md): up to three callback attempts and two commit calls, with an eight-second monotonic budget checked before new work and before commit. An uncertain commit is never resolved by replaying the callback. These checks cannot interrupt an operation already in flight; absolute HTTP response deadlines and late-operation fencing remain separate work.
+
 From `apps/api`:
 
 ```sh
