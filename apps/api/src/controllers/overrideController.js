@@ -1,6 +1,7 @@
 import { Attendance, Lecture } from '../models/index.js';
 import AttendanceAudit from '../models/AttendanceAudit.js';
 import { reportOptions } from '../utils/reportQueries.js';
+import { DATABASE_MAX_TIME_MS } from '../config/database.js';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const snapshot = row => row ? { status: row.status, revision: row.revision || 0, markedBy: row.markedBy, markedAt: row.markedAt } : null;
@@ -57,7 +58,7 @@ export async function overrideAttendance(req, res) {
         reason, requestId: req.id, before, after: snapshot(corrected), createdAt: now }], { session });
       return { id: corrected._id, status: corrected.status, source: corrected.source,
         revision: corrected.revision, lastCorrectedAt: corrected.lastCorrectedAt };
-    });
+    }, { maxCommitTimeMS: DATABASE_MAX_TIME_MS });
     res.set('Cache-Control', 'no-store').json({ success: true, data: { attendance: row } });
   } catch (error) {
     const conflict = error.code === 11000 && error.keyPattern?.studentId === 1 && error.keyPattern?.lectureId === 1;

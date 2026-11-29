@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Lecture, QRSession, User } from '../models/index.js';
 import SessionEvidence from '../models/SessionEvidence.js';
 import { readQRKeys } from './qrProtocol.js';
+import { DATABASE_MAX_TIME_MS } from '../config/database.js';
 
 const failure = (status, message) => ({ status, message });
 
@@ -74,7 +75,7 @@ export async function startSession(lectureId, teacherId) {
     await SessionEvidence.create([{ _id: sessionId, lectureId: lecture._id, teacherId,
       protocol: session.protocol, keyId: session.keyId, startTime, expiresAt: endTime }], { session: transaction });
     return { session, lecture, reused: false };
-  });
+  }, { maxCommitTimeMS: DATABASE_MAX_TIME_MS });
 }
 
 export async function stopSession(sessionId, reason = 'stopped') {
@@ -83,7 +84,7 @@ export async function stopSession(sessionId, reason = 'stopped') {
     if (!session) return finishRetained(await SessionEvidence.findById(sessionId).session(transaction), transaction, reason);
     if (!session.isActive) return session;
     return finish(session, transaction, reason);
-  });
+  }, { maxCommitTimeMS: DATABASE_MAX_TIME_MS });
 }
 
 export async function reconcileExpiredSessions(limit = 100) {

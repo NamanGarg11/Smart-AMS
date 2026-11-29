@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import { createApp } from '../../src/app.js';
 import { User, Lecture, Attendance, QRSession } from '../../src/models/index.js';
+import connectDB from '../../src/config/database.js';
 
 export function fixtures({ overrides = false } = {}) {
   const state = {};
@@ -16,7 +17,7 @@ export function fixtures({ overrides = false } = {}) {
       binary: { version: '8.2.6', downloadDir: '/tmp/sih-mongodb-binaries' },
       replSet: { count: 1, storageEngine: 'wiredTiger' },
     });
-    await mongoose.connect(state.replica.getUri(), { autoIndex: false, monitorCommands: true });
+    await connectDB(state.replica.getUri() + '&monitorCommands=true');
     await mongoose.connection.db.createCollection('attendanceaudits');
     await Attendance.createIndexes();
     await QRSession.collection.createIndex({ sessionId: 1 }, { unique: true });

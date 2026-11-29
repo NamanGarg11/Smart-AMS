@@ -32,7 +32,9 @@ The [teacher attendance CSV export](docs/verification/M2-CSV.md) quotes embedded
 
 [Student schedule/dashboard verification](docs/verification/M2-STUDENT-READS.md) covers Asia/Kolkata date boundaries, Today/All dates filters, bounded server pagination, full preview counts and explicit read failures. Student access continues to use frozen membership or an actual current cohort; the schedule endpoint excludes deleted lectures while attendance reports preserve retained history.
 
-The private [API client budget](docs/verification/M1-CLIENT-DEADLINES.md) includes CSRF preparation and HTTP dispatch, capped at ten seconds. Timeout/cancellation does not automatically replay a mutation or prove the server rolled it back. Server/DB execution deadlines and wider release checks remain open.
+The private [API client budget](docs/verification/M1-CLIENT-DEADLINES.md) includes CSRF preparation and HTTP dispatch, capped at ten seconds. Timeout/cancellation does not automatically replay a mutation or prove the server rolled it back. Total server/transaction budgets and wider release checks remain open.
+
+The [database stage limits](docs/verification/M1-DATABASE-BOUNDS.md) cap connection-pool waits at one second and socket inactivity at five seconds. Supported Mongoose queries/aggregations and application transaction commit commands have a three-second server execution cap; selection/connect limits remain five seconds. These are separate stage limits, not an end-to-end request or transaction deadline. A timed-out write can still have committed: review its result before an explicit retry. Do not add deprecated `timeoutMS` or `timeoutMode` settings to `MONGODB_URI`; startup rejects them. Broader shared abuse limits and total handler/transaction budgets remain open.
 
 From `apps/api`:
 

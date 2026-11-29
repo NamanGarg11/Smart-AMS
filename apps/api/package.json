@@ -30,5 +30,10 @@
     "mongodb-memory-server-core": "^11.4.0",
     "nodemon": "^3.1.10"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "mongoose": {
+      "mongodb": "6.22.0"
+    }
+  }
 }

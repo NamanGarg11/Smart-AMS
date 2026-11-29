@@ -7,6 +7,7 @@ import { createApp } from '../src/app.js';
 import { User } from '../src/models/index.js';
 import { fixtures } from './helpers/fixture.js';
 import AuthAttempt from '../src/models/AuthAttempt.js';
+import connectDB from '../src/config/database.js';
 
 const origin = 'http://127.0.0.1:3000';
 const cookieFrom = response => response.headers.getSetCookie().find(value => value.startsWith('attendance_session='))?.split(';')[0];
@@ -185,7 +186,7 @@ describe('revocable browser sessions and CSRF', { concurrency: false }, () => {
       const result = await request('/api/auth/profile', user);
       assert.equal(result.status, 503);
       assert.equal(result.response.headers.get('set-cookie'), null);
-    } finally { await mongoose.connect(f.replica.getUri(), { autoIndex: false, monitorCommands: true }); }
+    } finally { await connectDB(f.replica.getUri() + '&monitorCommands=true'); }
     assert.equal((await request('/api/auth/profile', user)).status, 200);
   });
 

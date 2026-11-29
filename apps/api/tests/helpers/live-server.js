@@ -3,6 +3,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import { createApp } from '../../src/app.js';
 import { User } from '../../src/models/index.js';
 import { migrateIndexes } from '../../scripts/migrate-indexes.js';
+import connectDB from '../../src/config/database.js';
 
 // Only the browser harness invokes this file: disposable database, no .env or live URI.
 const replica = await MongoMemoryReplSet.create({
@@ -11,7 +12,7 @@ const replica = await MongoMemoryReplSet.create({
   // shutdown so it can disconnect before stopping its disposable replica set.
   replSet: { count: 1, storageEngine: 'wiredTiger', spawn: { detached: true } },
 });
-await mongoose.connect(replica.getUri(), { autoIndex: false });
+await connectDB(replica.getUri());
 await User.create({ name: 'Live Fixture Student', email: 'student-live@example.com', employeeId: 'LIVE01',
   password: 'SyntheticPassword1', role: 'student', department: 'Science', class: 'BSc', section: 'A' });
 const migration = await migrateIndexes(mongoose.connection.db, { apply: true });

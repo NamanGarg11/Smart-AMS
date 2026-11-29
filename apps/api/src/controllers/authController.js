@@ -3,6 +3,7 @@ import { User } from '../models/index.js';
 import AuthSession from '../models/AuthSession.js';
 import { credentialTag, csrfFor, readSession, issueSession, sessionCookie, clearSessionCookie, limitAuthAttempt } from '../utils/browserSessions.js';
 import { reportOptions } from '../utils/reportQueries.js';
+import { DATABASE_MAX_TIME_MS } from '../config/database.js';
 
 const DUMMY_HASH = '$2b$12$SSXSIb.TaghuB5R/JivisuDeNEBSAHab8WAREiN5v4dUsD4a57V2u';
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -46,7 +47,7 @@ export async function registerUser(req, res) {
       const [user] = await User.create([{ name, email, employeeId, password, role: 'student', department, class: userClass, section }], { session: transaction });
       const issued = await issueSession(user, req.browserSession, transaction);
       return { user, issued };
-    });
+    }, { maxCommitTimeMS: DATABASE_MAX_TIME_MS });
     signedIn(req, res, result.user, result.issued, 201);
   } catch (error) { errorResponse(req, res, error); }
 }
@@ -65,7 +66,7 @@ export async function loginUser(req, res) {
       await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } }, { session: transaction });
       const issued = await issueSession(user, req.browserSession, transaction);
       return { user, issued };
-    });
+    }, { maxCommitTimeMS: DATABASE_MAX_TIME_MS });
     signedIn(req, res, result.user, result.issued);
   } catch (error) { errorResponse(req, res, error); }
 }
@@ -87,7 +88,7 @@ export async function logoutAll(req, res) {
     await User.db.transaction(async transaction => {
       await User.updateOne({ _id: req.user._id }, { $inc: { sessionVersion: 1 } }, { session: transaction });
       await AuthSession.updateMany({ userId: req.user._id, revokedAt: null }, { $set: { revokedAt: new Date() } }, { session: transaction });
-    });
+    }, { maxCommitTimeMS: DATABASE_MAX_TIME_MS });
     clearSessionCookie(req, res);
     res.json({ success: true, message: 'All sessions signed out', data: { csrfToken: null } });
   } catch (error) { errorResponse(req, res, error); }

@@ -39,6 +39,21 @@ describe('signed QR lifecycle and frozen roster', { concurrency: false }, () => 
     assert.equal(await mongoose.connection.collection('sessionevidences').countDocuments(), 1);
   });
 
+  test('QR start and stop send bounded commit commands to MongoDB', async () => {
+    const client = mongoose.connection.getClient();
+    const commits = [];
+    const track = event => { if (event.commandName === 'commitTransaction') commits.push(event.command); };
+    client.on('commandStarted', track);
+    try {
+      const started = await start(await f.lecture());
+      assert.equal(started.status, 200);
+      assert.equal((await f.request(`/api/qr/stop/${started.body.data.sessionId}`, { method: 'POST' })).status, 200);
+      assert.equal(commits.length, 2);
+      assert.ok(commits.every(command => command.maxTimeMS > 0 && command.maxTimeMS <= 3000),
+        'lifecycle commits must carry a server execution limit');
+    } finally { client.off('commandStarted', track); }
+  });
+
   test('failed start rolls back session, evidence and lecture state', async t => {
     t.mock.method(console, 'error', () => {});
     const lecture = await f.lecture();
