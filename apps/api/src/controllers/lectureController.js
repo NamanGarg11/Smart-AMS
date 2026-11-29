@@ -1,3 +1,4 @@
+import { lectureValidationErrors, validLectureTimeRange } from '../middleware/validation.js';
 import { Lecture, User, QRSession } from '../models/index.js';
 import { startSession, isEligibleStudent } from '../utils/sessionLifecycle.js';
 import { displaySession } from '../utils/qrGenerator.js';
@@ -30,13 +31,14 @@ export const createLecture = async (req, res) => {
       });
     }
 
-    // Check for duplicate lecture
+    // Match the requested Asia/Kolkata calendar day, including legacy non-midnight dates.
+    const { start, end } = reportOptions({ startDate: date, endDate: date });
     const existingLecture = await Lecture.findOne({
       teacherId: req.user._id,
       lectureNumber,
       class: lectureClass,
       section,
-      date: new Date(date).toDateString()
+      date: { $gte: new Date(start), $lt: new Date(end) }
     });
 
     if (existingLecture) {
@@ -249,13 +251,14 @@ export const updateLecture = async (req, res) => {
       });
     }
 
-    const editableFields = ['lectureNumber', 'lectureName', 'subject', 'class', 'section', 'date', 'startTime', 'endTime'];
-    if (!req.body || Array.isArray(req.body) || typeof req.body !== 'object' ||
-        Object.keys(req.body).some(field => !editableFields.includes(field))) {
-      return res.status(400).json({ success: false, message: 'Invalid lecture update fields' });
+    const errors = lectureValidationErrors(req.body, true);
+    if (errors.length) return res.status(400).json({ success: false, message: 'Validation failed', errors });
+    if (!validLectureTimeRange(req.body.startTime ?? lecture.startTime, req.body.endTime ?? lecture.endTime)) {
+      return res.status(400).json({ success: false, message: 'End time must be later than start time' });
     }
     const updatedLecture = await Lecture.findOneAndUpdate(
-      { _id: lecture._id, teacherId: req.user._id, deletedAt: null, status: { $nin: ['active', 'completed'] } },
+      { _id: lecture._id, teacherId: req.user._id, deletedAt: null, status: { $nin: ['active', 'completed'] },
+        startTime: lecture.startTime, endTime: lecture.endTime },
       { $set: req.body },
       { new: true, runValidators: true }
     );

@@ -70,8 +70,8 @@ export function createApp(env = process.env) {
   });
   app.use('/api', requestBudget(budgetMs));
   app.use('/api', protectCsrf);
-  app.use(express.json({ limit: '10mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+  app.use(express.json({ limit: '64kb' }));
+  app.use(express.urlencoded({ extended: true, limit: '64kb' }));
   app.use('/api/auth', authRoutes);
   app.use('/api/lectures', lectureRoutes);
   app.use('/api/attendance', attendanceRoutes);

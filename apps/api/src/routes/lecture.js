@@ -18,6 +18,10 @@ const router = express.Router();
 
 // All routes require authentication
 router.use(authenticateToken);
+router.param('id', (req, res, next, id) => {
+  if (!/^[0-9a-f]{24}$/i.test(id)) return res.status(400).json({ success: false, message: 'Invalid lecture ID' });
+  next();
+});
 
 // @route   POST /api/lectures
 // @desc    Create new lecture

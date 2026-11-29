@@ -44,6 +44,8 @@ The [API response budget](docs/verification/M1-REQUEST-BUDGET.md) defaults to ei
 
 [Request error reporting](docs/verification/M1-ERROR-REDACTION.md) uses fixed event labels, generated request IDs and numeric driver codes rather than raw exception messages/objects. Unexpected lecture failures return generic messages; the `X-Request-ID` response header identifies the corresponding log entry. External ingress/provider logging still needs deployment review.
 
+[API request validation](docs/verification/M1-VALIDATION.md) enforces lecture field allowlists, scalar identity inputs, strict identifiers/calendar dates/times and valid merged timing updates. JSON and URL-encoded bodies are capped at 64 KiB; oversized requests return 413. Duplicate lecture checks use the Asia/Kolkata reporting day and remain a pre-check without atomic uniqueness.
+
 From `apps/api`:
 
 ```sh

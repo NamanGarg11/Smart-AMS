@@ -1,6 +1,6 @@
 # Execution sequence and verification
 
-Updated: 2026-11-28. [Roadmap and decision log](../PLAN.md) · [Baseline contracts/findings](BASELINE.md) · [Architecture decisions](adr/README.md).
+Updated: 2026-11-29. [Roadmap and decision log](../PLAN.md) · [Baseline contracts/findings](BASELINE.md) · [Architecture decisions](adr/README.md).
 
 Implementation status: initial tasks 2–9 and the legacy-protocol scan/CORS/audit follow-up are recorded in the [roadmap task table](../PLAN.md#first-10-tasks), [initial evidence](verification/M1-INITIAL.md), and [follow-up evidence](verification/M1-SCANS.md). Unchecked composite items below may contain delivered subparts; they represent full phase acceptance, not a request to redo those subparts.
 
@@ -31,7 +31,7 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 
 - [x] Fix the missing `Lecture` import and stop regression **here**, with a test that both session and lecture reach consistent terminal state and failure does not leave half-applied state. Use transactional lifecycle update where necessary; do not wait for M3.
 - [ ] Redact bearer/token/password/claims logs and validation echoes; safe centralized errors/request IDs. Owner checks and student live-token denial are delivered ([verification](verification/M1-TOKEN-ACCESS.md)); [remaining raw request errors and correlation](verification/M1-ERROR-REDACTION.md) are addressed. External ingress/provider logging, metrics and retention review remain deployment work.
-- [ ] Allowlist update fields; validate IDs/UUID/payload sizes/enums/dates/times/filters and bounded pagination. Enforce owner/status/version in write predicates; preserve hashing/serialization hooks.
+- [ ] Allowlist update fields; validate IDs/UUID/payload sizes/enums/dates/times/filters and bounded pagination. The [lecture/identity validation slice](verification/M1-VALIDATION.md) delivers strict lecture fields, identifiers, calendar dates/times, merged timing validation, scalar credentials and 64 KiB bodies; owner/status and concurrent timing predicates are preserved. Duplicate creation remains a non-atomic pre-check; broader contract coverage and full phase acceptance remain open. Preserve hashing/serialization hooks.
 - [ ] Configure CORS/origins and security/body/deadline limits (env CORS, bounded proxy trust, database stages, transaction retry bounds, API response timer and Mongo-backed account quotas delivered; anonymous/edge admission, wider security and selected-topology verification remain). Avoid blanket campus-IP throttles that reject legitimate classes; add infrastructure only for a measured need.
 - [x] Separate Express app from startup, await DB before listening, truthful liveness/readiness, graceful drain/DB close with deadline and controlled unavailable-state responses ([verification](verification/M1-RELIABILITY.md)).
 
