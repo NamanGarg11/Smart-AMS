@@ -1,3 +1,4 @@
+import { logFailure, sendServerFailure } from '../utils/errors.js';
 import { User } from '../models/index.js';
 import AuthSession from '../models/AuthSession.js';
 import { readSession, credentialTag, touchSession } from '../utils/browserSessions.js';
@@ -21,7 +22,7 @@ export const authenticateToken = async (req, res, next) => {
     req.authSession = context.record;
     next();
   } catch (error) {
-    console.error('Session authority unavailable', { code: error.code || error.name, requestId: req.id });
+    logFailure(req, 'Session authority unavailable', error);
     res.status(503).json({ success: false, message: 'Session service temporarily unavailable' });
   }
 };
@@ -67,10 +68,6 @@ export const authorizeClassAccess = (req, res, next) => {
 
     next();
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: 'Authorization error',
-      error: error.message
-    });
+    sendServerFailure(req, res, 'Class authorization failed', error, 'Authorization error');
   }
 };

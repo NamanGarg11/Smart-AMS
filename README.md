@@ -42,6 +42,8 @@ Authenticated requests now have [shared per-account admission limits](docs/verif
 
 The [API response budget](docs/verification/M1-REQUEST-BUDGET.md) defaults to eight seconds, including CSRF checks and body parsing. `API_REQUEST_TIMEOUT_MS` may shorten it to an integer between 100 and 8000 milliseconds. Expiry returns safe 504 guidance and closes that HTTP connection; a disconnected/expired request cannot start subsequent guarded model operations or transaction attempts/commits. A command already dispatched may still commit, and a busy/suspended event loop can delay timers. Check current state before explicitly retrying a timed-out mutation.
 
+[Request error reporting](docs/verification/M1-ERROR-REDACTION.md) uses fixed event labels, generated request IDs and numeric driver codes rather than raw exception messages/objects. Unexpected lecture failures return generic messages; the `X-Request-ID` response header identifies the corresponding log entry. External ingress/provider logging still needs deployment review.
+
 From `apps/api`:
 
 ```sh

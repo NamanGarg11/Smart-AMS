@@ -4,6 +4,7 @@ import { displaySession } from '../utils/qrGenerator.js';
 import { withAttendanceCounts, liveQrFilter } from '../utils/lectureAttendance.js';
 import { reportOptions } from '../utils/reportQueries.js';
 import { sendTransactionFailure } from '../utils/transactions.js';
+import { logFailure, sendServerFailure } from '../utils/errors.js';
 
 // @desc    Create new lecture
 // @route   POST /api/lectures
@@ -70,12 +71,7 @@ export const createLecture = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Create lecture error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error creating lecture',
-      error: error.message
-    });
+    sendServerFailure(req, res, 'Create lecture failed', error, 'Error creating lecture');
   }
 };
 
@@ -126,7 +122,7 @@ export const getTeacherLectures = async (req, res) => {
     });
 
   } catch (error) {
-    if (error.status !== 400) console.error('Get lectures failed', { code: error.code || error.name });
+    if (error.status !== 400) logFailure(req, 'Get lectures failed', error);
     res.status(error.status === 400 ? 400 : 500).json({
       success: false,
       message: error.status === 400 ? 'Invalid lecture filters' : 'Error fetching lectures'
@@ -176,7 +172,7 @@ export const getStudentLectures = async (req, res) => {
     });
 
   } catch (error) {
-    if (error.status !== 400) console.error('Get student lectures failed', { code: error.code || error.name });
+    if (error.status !== 400) logFailure(req, 'Get student lectures failed', error);
     res.status(error.status === 400 ? 400 : 500).json({
       success: false,
       message: error.status === 400 ? 'Invalid lecture filters' : 'Error fetching lectures'
@@ -219,11 +215,7 @@ export const getLecture = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Get lecture error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error fetching lecture'
-    });
+    sendServerFailure(req, res, 'Get lecture failed', error, 'Error fetching lecture');
   }
 };
 
@@ -278,11 +270,7 @@ export const updateLecture = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Update lecture error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error updating lecture'
-    });
+    sendServerFailure(req, res, 'Update lecture failed', error, 'Error updating lecture');
   }
 };
 
@@ -326,11 +314,7 @@ export const deleteLecture = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Delete lecture error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error deleting lecture'
-    });
+    sendServerFailure(req, res, 'Delete lecture failed', error, 'Error deleting lecture');
   }
 };
 
@@ -347,7 +331,7 @@ export const startQRSession = async (req, res) => {
         duration: 60000, refreshInterval: 6000, reused: result.reused } });
   } catch (error) {
     if (sendTransactionFailure(res, error)) return;
-    console.error('Start QR session failed', { code: error.code || error.name });
+    logFailure(req, 'Start QR session failed', error);
     res.status(error.code === 'QR_CONFIG' ? 503 : 500).json({ success: false, message: 'Unable to start QR session' });
   }
 };

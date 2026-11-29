@@ -1,3 +1,4 @@
+import { logFailure } from '../utils/errors.js';
 import { generateNewToken, stopQRSession, displaySession } from '../utils/qrGenerator.js';
 import { QRSession, Attendance } from '../models/index.js';
 import SessionEvidence from '../models/SessionEvidence.js';
@@ -41,7 +42,7 @@ export const refreshQRToken = async (req, res) => {
 
   } catch (error) {
     if (sendTransactionFailure(res, error)) return;
-    console.error('Refresh QR token failed', { code: error.code || error.name });
+    logFailure(req, 'Refresh QR token failed', error);
     const ended = error.code === 'QR_SESSION_ENDED';
     if (!ended) res.set('Retry-After', '1');
     res.status(ended ? 400 : 503).json({
@@ -69,7 +70,7 @@ export const stopQR = async (req, res) => {
 
   } catch (error) {
     if (sendTransactionFailure(res, error)) return;
-    console.error('Stop QR session failed', { code: error.code || error.name });
+    logFailure(req, 'Stop QR session failed', error);
     res.status(500).json({
       success: false,
       message: 'Error stopping QR session'
@@ -101,7 +102,7 @@ export const getQRStatus = async (req, res) => {
 
   } catch (error) {
     if (sendTransactionFailure(res, error)) return;
-    console.error('Get QR status failed', { code: error.code || error.name });
+    logFailure(req, 'Get QR status failed', error);
     res.status(500).json({
       success: false,
       message: 'Error fetching QR status'

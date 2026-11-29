@@ -1,3 +1,4 @@
+import { logFailure } from '../utils/errors.js';
 import { Attendance, Lecture } from '../models/index.js';
 import AttendanceAudit from '../models/AttendanceAudit.js';
 import { reportOptions } from '../utils/reportQueries.js';
@@ -63,7 +64,7 @@ export async function overrideAttendance(req, res) {
   } catch (error) {
     if (sendTransactionFailure(res, error)) return;
     const conflict = error.code === 11000 && error.keyPattern?.studentId === 1 && error.keyPattern?.lectureId === 1;
-    if (!error.status && !conflict) console.error('Attendance correction failed', { code: error.code || error.name, requestId: req.id });
+    if (!error.status && !conflict) logFailure(req, 'Attendance correction failed', error);
     res.status(error.status || (conflict ? 409 : 500)).json({ success: false,
       message: error.status ? error.message : conflict ? 'Attendance changed. Reload before saving' : 'Unable to save attendance correction' });
   }

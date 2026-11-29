@@ -1,3 +1,4 @@
+import { logFailure } from '../utils/errors.js';
 import bcrypt from 'bcryptjs';
 import { User } from '../models/index.js';
 import AuthSession from '../models/AuthSession.js';
@@ -12,7 +13,7 @@ const userDTO = user => ({ id: user._id, name: user.name, email: user.email, emp
   profileImage: user.profileImage, createdAt: user.createdAt });
 function errorResponse(req, res, error) {
   if (sendTransactionFailure(res, error)) return;
-  if (!error.status) console.error('Authentication service failed', { code: error.code || error.name, requestId: req.id });
+  if (!error.status) logFailure(req, 'Authentication service failed', error);
   if (error.retryAfter) res.set('Retry-After', String(error.retryAfter));
   const duplicate = error.code === 11000;
   res.status(error.status || (duplicate ? 400 : 503)).json({ success: false,

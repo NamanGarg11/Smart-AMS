@@ -1,3 +1,4 @@
+import { logFailure } from '../utils/errors.js';
 import { Attendance, Lecture, User } from '../models/index.js';
 import { parseQRData, validateQRScan } from '../utils/qrGenerator.js';
 import { isEligibleStudent } from '../utils/sessionLifecycle.js';
@@ -70,7 +71,7 @@ export const markAttendance = async (req, res) => {
     return respond(attendance, false);
 
   } catch (error) {
-    console.error('Mark attendance failed', { code: error.code || error.name });
+    logFailure(req, 'Mark attendance failed', error);
     res.status(error.code === 'QR_VALIDATION_STALE' ? 400 : 500).json({
       success: false,
       message: error.code === 'QR_VALIDATION_STALE' ? 'QR validation expired; scan the latest code' : 'Error marking attendance'
@@ -85,7 +86,7 @@ export const getStudentAttendance = async (req, res) => {
     const data = await studentReport(req.user, target || { _id: req.params.studentId }, req.query);
     res.set('Cache-Control', 'no-store').json({ success: true, data });
   } catch (error) {
-    console.error('Student report failed', { code: error.code || error.name });
+    logFailure(req, 'Student report failed', error);
     res.status(error.status || 500).json({ success: false, message: error.status === 400 ? 'Invalid report filters' : 'Error fetching attendance records' });
   }
 };
@@ -126,7 +127,7 @@ export const getLectureAttendance = async (req, res) => {
         boundaryReviewCount: attendance.filter(row => row.boundaryReview === 'needs_review').length },
     } });
   } catch (error) {
-    console.error('Lecture roster failed', { code: error.code || error.name });
+    logFailure(req, 'Lecture roster failed', error);
     res.status(500).json({ success: false, message: 'Error fetching lecture attendance' });
   }
 };
@@ -136,7 +137,7 @@ export const getAttendanceReport = async (req, res) => {
     const data = await teacherReport(req.user, req.query);
     res.set('Cache-Control', 'no-store').json({ success: true, data });
   } catch (error) {
-    console.error('Teacher report failed', { code: error.code || error.name });
+    logFailure(req, 'Teacher report failed', error);
     res.status(error.status || 500).json({ success: false, message: error.status === 400 ? 'Invalid report filters' : 'Error generating attendance report' });
   }
 };
@@ -158,7 +159,7 @@ export const getAttendancePlanner = async (req, res) => {
         'The remaining-class count is your hypothetical scenario, not a verified schedule',
         'Forecast only; follow your institution\'s attendance rules'] } });
   } catch (error) {
-    console.error('Attendance planner failed', { code: error.code || error.name });
+    logFailure(req, 'Attendance planner failed', error);
     res.status(error.status || 500).json({ success: false,
       message: error.status === 400 ? 'Enter a valid target, subject and whole remaining-class count' : 'Unable to calculate attendance forecast' });
   }

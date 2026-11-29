@@ -8,6 +8,7 @@ import lectureRoutes from './routes/lecture.js';
 import attendanceRoutes from './routes/attendance.js';
 import qrRoutes from './routes/qr.js';
 import { requestBudget } from './utils/requestBudget.js';
+import { sendServerFailure } from './utils/errors.js';
 
 export function createApp(env = process.env) {
   const app = express();
@@ -87,7 +88,7 @@ export function createApp(env = process.env) {
     if (error.status === 403) return res.status(403).json({ success: false, message: 'Origin is not allowed' });
     if (error.type === 'entity.too.large') return res.status(413).json({ success: false, message: 'Request body is too large' });
     if (error.type === 'entity.parse.failed') return res.status(400).json({ success: false, message: 'Invalid JSON body' });
-    res.status(500).json({ success: false, message: 'Internal server error' });
+    sendServerFailure(req, res, 'Unhandled request failed', error, 'Internal server error');
   });
   return app;
 }
