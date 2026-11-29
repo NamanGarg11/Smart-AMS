@@ -140,10 +140,32 @@ describe('availability and process lifecycle', { concurrency: false }, () => {
     assert.match(runtime.output(), /draining/i);
   });
 
-  test('shutdown terminates a stalled request at the drain deadline', { timeout: 40000 }, async () => {
-    const runtime = launch(replica.getUri('stalled_runtime_fixture'));
+  test('an API upload deadline releases an unfinished request during graceful drain', { timeout: 15000 }, async () => {
+    const runtime = launch(replica.getUri('budget_drain_fixture'));
     const port = await runtime.listening();
     const pending = httpRequest({ hostname: '127.0.0.1', port, path: '/api/auth/login', method: 'POST',
+      headers: { ...await csrfHeaders(port), 'Content-Type': 'application/json', 'Content-Length': 1000, Expect: '100-continue' } });
+    const completed = new Promise((resolve, reject) => {
+      pending.on('response', response => { response.resume(); response.on('end', () => resolve(response.statusCode)); });
+      pending.on('error', reject);
+    });
+    const admitted = once(pending, 'continue');
+    pending.write('{');
+    await admitted;
+    runtime.child.kill('SIGTERM');
+    assert.equal(await completed, 504);
+    pending.destroy();
+    const [code, signal] = await runtime.exited;
+    assert.equal(code, 0);
+    assert.equal(signal, null);
+    assert.doesNotMatch(runtime.output(), /Shutdown deadline exceeded/);
+  });
+
+  test('shutdown still forces an unfinished non-API upload at the drain deadline', { timeout: 40000 }, async () => {
+    const runtime = launch(replica.getUri('stalled_runtime_fixture'));
+    const port = await runtime.listening();
+    // This non-API path has the transport/upload limits but no API response timer.
+    const pending = httpRequest({ hostname: '127.0.0.1', port, path: '/', method: 'POST',
       headers: { ...await csrfHeaders(port), 'Content-Type': 'application/json', 'Content-Length': 1000, Expect: '100-continue' } });
     pending.on('error', () => {}); // A forced close is the expected outcome for this stalled upload.
     const admitted = once(pending, 'continue');

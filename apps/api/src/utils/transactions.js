@@ -1,5 +1,6 @@
 import { performance } from 'node:perf_hooks';
 import { DATABASE_MAX_TIME_MS } from '../config/database.js';
+import { checkRequestBudget } from './requestBudget.js';
 
 const outcomes = {
   TRANSACTION_BUSY: { status: 503, message: 'Transaction is busy. Reload and review before retrying' },
@@ -24,6 +25,7 @@ export async function runTransaction(connection, callback, { budgetMs = 8000 } =
   if (!Number.isInteger(budgetMs) || budgetMs < 1 || budgetMs > 8000) throw new Error('Invalid transaction budget');
   const deadline = performance.now() + budgetMs;
   const check = (uncertain = false) => {
+    checkRequestBudget();
     if (performance.now() >= deadline) throw failure(uncertain ? 'TRANSACTION_UNCERTAIN' : 'TRANSACTION_TIMEOUT');
   };
   const session = await connection.startSession();

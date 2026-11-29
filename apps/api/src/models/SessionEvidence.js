@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+import mongoose from '../config/mongoose.js';
 
 // Token-free lifecycle evidence deliberately outlives QR payload TTL cleanup.
 const schema = new mongoose.Schema({

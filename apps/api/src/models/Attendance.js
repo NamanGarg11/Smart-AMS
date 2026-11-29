@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+import mongoose from '../config/mongoose.js';
 
 const attendanceSchema = new mongoose.Schema({
   // Student Information

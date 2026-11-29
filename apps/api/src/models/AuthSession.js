@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+import mongoose from '../config/mongoose.js';
 
 const schema = new mongoose.Schema({
   _id: String, // SHA-256 of the 256-bit random cookie; raw cookie is never stored.

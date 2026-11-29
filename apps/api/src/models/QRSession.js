@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+import mongoose from '../config/mongoose.js';
 
 const qrSessionSchema = new mongoose.Schema({
   protocol: { type: String, enum: ['legacy-uuid-v1', 'hmac-v1'], default: 'legacy-uuid-v1' },

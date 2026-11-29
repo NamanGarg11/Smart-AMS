@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+import mongoose from '../config/mongoose.js';
 
 const snapshot = new mongoose.Schema({ status: { type: String, enum: ['present', 'absent', 'late'], required: true },
   revision: { type: Number, required: true }, markedBy: String, markedAt: Date }, { _id: false });

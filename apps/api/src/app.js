@@ -7,9 +7,14 @@ import authRoutes from './routes/auth.js';
 import lectureRoutes from './routes/lecture.js';
 import attendanceRoutes from './routes/attendance.js';
 import qrRoutes from './routes/qr.js';
+import { requestBudget } from './utils/requestBudget.js';
 
 export function createApp(env = process.env) {
   const app = express();
+  const budgetMs = env.API_REQUEST_TIMEOUT_MS === undefined ? 8000 : Number(env.API_REQUEST_TIMEOUT_MS);
+  if (!Number.isInteger(budgetMs) || budgetMs < 100 || budgetMs > 8000) {
+    throw new Error('API_REQUEST_TIMEOUT_MS must be an integer between 100 and 8000');
+  }
   app.locals.features = { attendanceOverrides: env.ATTENDANCE_OVERRIDES_ENABLED === 'true' };
   app.use((req, res, next) => {
     req.id = randomUUID();
@@ -62,6 +67,7 @@ export function createApp(env = process.env) {
     res.set({ 'Cache-Control': 'no-store', 'Retry-After': '1' })
       .status(503).json({ success: false, message: 'Service temporarily unavailable' });
   });
+  app.use('/api', requestBudget(budgetMs));
   app.use('/api', protectCsrf);
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
@@ -76,6 +82,8 @@ export function createApp(env = process.env) {
   app.use((req, res) => res.status(404).json({ success: false, message: 'Route not found',
     path: req.originalUrl, method: req.method, timestamp: new Date().toISOString() }));
   app.use((error, req, res, next) => {
+    if (res.writableEnded || res.destroyed) return;
+    if (res.headersSent) return res.destroy();
     if (error.status === 403) return res.status(403).json({ success: false, message: 'Origin is not allowed' });
     if (error.type === 'entity.too.large') return res.status(413).json({ success: false, message: 'Request body is too large' });
     if (error.type === 'entity.parse.failed') return res.status(400).json({ success: false, message: 'Invalid JSON body' });

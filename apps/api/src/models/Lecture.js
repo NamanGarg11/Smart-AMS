@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+import mongoose from '../config/mongoose.js';
 
 const lectureSchema = new mongoose.Schema({
   attendanceRevision: { type: Number, default: 0 },

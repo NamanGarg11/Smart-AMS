@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+import mongoose from '../config/mongoose.js';
 
 const schema = new mongoose.Schema({ _id: String, count: Number, expiresAt: Date }, {
   versionKey: false, autoCreate: false,
