@@ -13,7 +13,7 @@ async function signIn(page: Page) {
     id: 'student-fixture', role: 'student', name: 'Synthetic Student', email: 'student@example.com',
     employeeId: 'S001', class: 'BSc', section: 'A', department: 'Science',
   } } } }));
-  await page.route('**/api/lectures/student*', route => route.fulfill({ json: { success: true, data: { lectures: [] } } }));
+  await page.route('**/api/lectures/student*', route => route.fulfill({ json: { success: true, data: { lectures: [], pagination: { current: 1, pages: 0, total: 0 } } } }));
   await page.route('**/api/attendance/student*', route => route.fulfill({ json: { success: true, data: {
     attendance: [], statistics: { totalClasses: 0, presentClasses: 0, lateClasses: 0, attendedClasses: 0,
       absentClasses: 0, attendancePercentage: 0 }, coverage: { hasUnknownHistory: false },

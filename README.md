@@ -32,6 +32,8 @@ The [teacher attendance CSV export](docs/verification/M2-CSV.md) quotes embedded
 
 [Teacher dashboard/list verification](docs/verification/M2-TEACHER-READS.md) covers full-scope totals, live QR counts, weighted completed-roster attendance, bounded Date/Status sorting and pagination, unknown-roster warnings and real session links. The teacher collection endpoint accepts only documented scalar filters; unsupported attendance sorting remains disabled. Full milestones and release gates remain open.
 
+[Student schedule/dashboard verification](docs/verification/M2-STUDENT-READS.md) covers Asia/Kolkata date boundaries, Today/All dates filters, bounded server pagination, full preview counts and explicit read failures. Student access continues to use frozen membership or an actual current cohort; the schedule endpoint excludes deleted lectures while attendance reports preserve retained history.
+
 From `smart-attendance-backend`:
 
 ```sh

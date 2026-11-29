@@ -138,27 +138,29 @@ export const getTeacherLectures = async (req, res) => {
 // @access  Private (Students)
 export const getStudentLectures = async (req, res) => {
   try {
-    const { page = 1, limit = 10, date } = req.query;
+    if (Object.keys(req.query).some(key => !['page', 'limit', 'date'].includes(key))) {
+      throw Object.assign(new Error('Invalid lecture filters'), { status: 400 });
+    }
+    const { page, limit, start, end } = reportOptions({ page: req.query.page, limit: req.query.limit,
+      startDate: req.query.date, endDate: req.query.date });
 
     // Build filter for student's class and section
-    let filter = { deletedAt: null, $or: [
+    const filter = { deletedAt: null, $or: [
       { 'roster.studentId': req.user._id },
-      { rosterFrozenAt: { $exists: false }, class: req.user.class, section: req.user.section }
+      ...(req.user.class && req.user.section ? [{ rosterFrozenAt: { $exists: false }, class: req.user.class, section: req.user.section }] : [])
     ] };
 
-    if (date) {
+    if (start !== undefined) {
       filter.date = {
-        $gte: new Date(date),
-        $lt: new Date(new Date(date).getTime() + 24 * 60 * 60 * 1000)
+        $gte: new Date(start),
+        $lt: new Date(end)
       };
     }
 
-    const lectures = await Lecture.find(filter)
-      .sort({ date: -1, startTime: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit);
-
-    const total = await Lecture.countDocuments(filter);
+    const [lectures, total] = await Promise.all([
+      Lecture.find(filter).sort({ date: -1, startTime: -1, _id: -1 }).limit(limit).skip((page - 1) * limit),
+      Lecture.countDocuments(filter),
+    ]);
 
     res.json({
       success: true,
@@ -173,10 +175,10 @@ export const getStudentLectures = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Get student lectures error:', error);
-    res.status(500).json({
+    if (error.status !== 400) console.error('Get student lectures failed', { code: error.code || error.name });
+    res.status(error.status === 400 ? 400 : 500).json({
       success: false,
-      message: 'Error fetching lectures'
+      message: error.status === 400 ? 'Invalid lecture filters' : 'Error fetching lectures'
     });
   }
 };

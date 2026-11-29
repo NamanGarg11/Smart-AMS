@@ -4,7 +4,7 @@ const user = { id: 'browser-student', name: 'Synthetic Student', role: 'student'
   class: 'BSc', section: 'A', employeeId: 'S001', email: 'student@example.com' };
 const anonymousCsrf = 'A'.repeat(43), authenticatedCsrf = 'B'.repeat(43);
 async function dashboard(page: Page) {
-  await page.route('**/api/lectures/student*', route => route.fulfill({ json: { success: true, data: { lectures: [] } } }));
+  await page.route('**/api/lectures/student*', route => route.fulfill({ json: { success: true, data: { lectures: [], pagination: { current: 1, pages: 0, total: 0 } } } }));
   await page.route('**/api/attendance/student*', route => route.fulfill({ json: { success: true, data: {
     attendance: [], statistics: { totalClasses: 0, attendedClasses: 0, absentClasses: 0, attendancePercentage: 0 },
     coverage: { hasUnknownHistory: false }, pagination: { current: 1, pages: 0, total: 0 },
