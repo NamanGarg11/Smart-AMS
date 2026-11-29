@@ -28,6 +28,8 @@ Run `npm run dev` in each application directory. The frontend defaults to 3000; 
 
 Report APIs use completed lectures with frozen eligible rosters; present + late count as attended. Legacy/orphan records remain visible with coverage warnings; unknown teacher denominators return null. See [the report contract and verification](docs/verification/M2-REPORTS.md). `npm run audit:boundaries` in the backend produces read-only aggregate review counts without changing attendance. The student dashboard now includes the deterministic “Can I skip?” planner; report pages show coverage warnings and history pagination. [Planner/UI verification](docs/verification/AI1-PLANNER.md) records the remaining limits.
 
+The [teacher attendance CSV export](docs/verification/M2-CSV.md) quotes embedded data, uses IST timestamps and prefixes formula-like values for spreadsheet viewing. Those protective tabs remain in programmatic imports; the download includes all statuses regardless of the on-screen filter.
+
 From `smart-attendance-backend`:
 
 ```sh

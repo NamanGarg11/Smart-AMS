@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { attendanceApi, lectureApi } from '@/lib/api';
+import { spreadsheetCsv } from '@/lib/csv';
 import { Lecture } from '@/types';
 import toast from 'react-hot-toast';
 import { AttendanceChanges } from '@/components/teacher/AttendanceChanges';
@@ -16,7 +17,7 @@ interface AttendanceRecord {
     id: string;
     name: string;
     employeeId: string;
-    email: string;
+    email: string | null;
   };
   status: 'present' | 'absent' | 'late';
   markedAt: string | null;
@@ -94,20 +95,18 @@ export default function LectureAttendancePage() {
   const exportToCSV = () => {
     if (!attendanceData) return;
 
-    const headers = ['Name', 'Employee ID', 'Email', 'Status', 'Marked At'];
+    const headers = ['Name', 'Employee ID', 'Email', 'Status', 'Marked At (Asia/Kolkata)'];
     const rows = attendanceData.attendance.map(record => [
       record.student.name,
       record.student.employeeId,
       record.student.email,
       record.status.toUpperCase(),
-      record.markedAt ? new Date(record.markedAt).toLocaleString() : 'Not marked'
+      record.markedAt ? new Date(record.markedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false }) : 'Not marked'
     ]);
 
-    const csvContent = [headers, ...rows]
-      .map(row => row.map(field => `"${field}"`).join(','))
-      .join('\n');
+    const csvContent = spreadsheetCsv([headers, ...rows]);
 
-    const blob = new Blob([csvContent], { type: 'text/csv' });
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -273,6 +272,7 @@ export default function LectureAttendancePage() {
                   </Button>
                 </div>
               </div>
+              <p className="mt-3 text-sm text-gray-600">CSV exports all statuses for spreadsheet viewing. Formula-like values are exported as text.</p>
             </div>
           </div>
 
