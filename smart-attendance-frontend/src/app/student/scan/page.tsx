@@ -1,9 +1,8 @@
 'use client';
 import { useAuth } from '@/context/AuthContext';
 import { Navigation } from '@/components/layout/Navigation';
-// Choose one of these imports based on which one works better
-import { QRScanner } from '@/components/student/QRScanner'; // Fixed Yudiel version
-// import { Html5QRScanner as QRScanner } from '@/components/student/Html5QRScanner'; // Alternative version
+import { QRScanner } from '@/components/student/QRScanner';
+import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
@@ -11,19 +10,18 @@ import Link from 'next/link';
 export default function ScanPage() {
   const { user } = useAuth();
   const router = useRouter();
+  const redirect = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (redirect.current) clearTimeout(redirect.current); }, []);
 
   if (!user || user.role !== 'student') {
     return <div>Access denied</div>;
   }
 
-  const handleScanSuccess = (result: string) => {
-    setTimeout(() => {
+  const handleScanSuccess = () => {
+    if (redirect.current) return;
+    redirect.current = setTimeout(() => {
       router.push('/student/dashboard');
     }, 3000);
-  };
-
-  const handleScanError = (error: string) => {
-    console.error('Scan error:', error);
   };
 
   return (
@@ -64,10 +62,7 @@ export default function ScanPage() {
             </div>
           </div>
 
-          <QRScanner 
-            onSuccess={handleScanSuccess}
-            onError={handleScanError}
-          />
+          <QRScanner onSuccess={handleScanSuccess} />
         </div>
       </div>
     </div>

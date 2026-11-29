@@ -46,6 +46,11 @@ jobs:
         with:
           path: /tmp/sih-mongodb-binaries
           key: mongodb-8.2.6-ubuntu-24.04-${{ runner.arch }}
+      - name: Cache synthetic camera decoder binary
+        uses: actions/cache@v5
+        with:
+          path: /tmp/sih-zxing-wasm
+          key: zxing-reader-2.1.2-${{ runner.arch }}
       - run: npm ci
       - run: npm ci --prefix ../smart-attendance-backend
       - run: npm audit --audit-level=high
