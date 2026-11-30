@@ -4,7 +4,7 @@ import axios from 'axios';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { User, RegistrationInput } from '@/types';
+import type { User, RegistrationInput } from '@/types';
 import { authApi } from '@/lib/api';
 import { toast } from 'sonner';
 
@@ -56,12 +56,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { checking.current?.abort(); window.removeEventListener('focus', refresh); window.removeEventListener('attendance-session-invalid', invalid); window.removeEventListener('attendance-session-ended', invalid); document.removeEventListener('visibilitychange', refresh); };
   }, [checkAuth]);
 
-  const signIn = async (credentials: { email: string; password: string } | RegistrationInput, registration: boolean) => {
+  const signIn = async (request: () => ReturnType<typeof authApi.login> | ReturnType<typeof authApi.register>, registration: boolean) => {
     if (mutating.current) return null;
     checking.current?.abort(); mutating.current = true; setAuthError('');
     try {
-      const response = registration ? await authApi.register(credentials as RegistrationInput) : await authApi.login(credentials);
-      const next = response.data.data.user as User;
+      const response = await request();
+      const next = response.data.data.user;
       setUser(next); setAuthError(''); toast.success(registration ? 'Registration successful' : 'Signed in');
       return next;
     } catch (failure) {
@@ -90,7 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   else if (privatePage && user && authError) content = <><div role="alert" className="border-b border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">{authError} <button type="button" onClick={() => void checkAuth()} className="ml-2 underline">Retry session</button></div>{children}</>;
 
   return <AuthContext.Provider value={{ user, isLoading, authError,
-    login: (email, password) => signIn({ email, password }, false), register: data => signIn(data, true), logout, refreshSession: checkAuth }}>
+    login: (email, password) => signIn(() => authApi.login({ email, password }), false), register: data => signIn(() => authApi.register(data), true), logout, refreshSession: checkAuth }}>
     {content}
   </AuthContext.Provider>;
 }

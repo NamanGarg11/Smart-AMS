@@ -24,6 +24,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/csrf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Obtain the current browser CSRF token
+         * @description Cookie authentication only; no Origin or CSRF header is required for this safe GET. A supplied disallowed Origin is rejected by CORS. Allows no cookie: allocates a 15-minute anonymous context. Existing valid contexts reuse the token. Bootstrap does not check account authority. Anonymous allocation is limited to 2000/IP/minute and an existing context to 60/minute. These are opaque HttpOnly cookies, never bearer credentials in the JSON body. A cross-site fetch returns an uncoded 403.
+         */
+        get: operations["getAuthCsrf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register a student and rotate the session
+         * @description Requires the environment session cookie (anonymous permitted only for login/registration), trusted Origin, non-cross-site request and matching X-CSRF-Token before body parsing/authentication. role accepts teacher or student during validation; valid teacher requests return 403 because accounts are institution-managed. Student registration rotates/revokes the previous context atomically and returns 201. Unknown keys are ignored.
+         */
+        post: operations["registerUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in and rotate the session
+         * @description Requires the environment session cookie (anonymous permitted only for login/registration), trusted Origin, non-cross-site request and matching X-CSRF-Token before body parsing/authentication. Email is trimmed and normalized with express-validator normalizeEmail. Successful login rotates/revokes the previous context atomically. Passwords are not trimmed.
+         */
+        post: operations["loginUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the current public account
+         * @description Cookie authentication only; no Origin or CSRF header is required for this safe GET. A supplied disallowed Origin is rejected by CORS. Authenticated reads may refresh the idle cookie after five minutes. Returns the public user and cookie-bound CSRF token. Student cohort fields may be absent on legacy records; teacher responses omit them.
+         */
+        get: operations["getUserProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out the current session
+         * @description Requires the environment session cookie (anonymous permitted only for login/registration), trusted Origin, non-cross-site request and matching X-CSRF-Token before body parsing/authentication. Requires an authenticated account. Revokes the current record and clears the environment cookie with the original Path/HttpOnly/Secure/SameSite attributes. Exempt from account quotas.
+         */
+        post: operations["logoutUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/logout-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out all account sessions
+         * @description Requires the environment session cookie (anonymous permitted only for login/registration), trusted Origin, non-cross-site request and matching X-CSRF-Token before body parsing/authentication. Requires an authenticated account. Atomically increments the durable account epoch, revokes sessions and clears the environment cookie. Exempt from account quotas.
+         */
+        post: operations["logoutAll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List active account sessions
+         * @description Cookie authentication only; no Origin or CSRF header is required for this safe GET. A supplied disallowed Origin is rejected by CORS. Authenticated reads may refresh the idle cookie after five minutes. Lists only this account’s unrevoked, unexpired sessions matching its current credential tag and session epoch, newest first. Only page and limit affect the result. Compatibility: startDate/endDate/subject/class/section are validated by the shared report validator but do not filter sessions. Dates must be real YYYY-MM-DD days, start <= end and span <= 366 days. Other keys are ignored; repeated consumed keys return 400. Defaults page=1, limit=10.
+         */
+        get: operations["listAuthSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/sessions/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke one active account session
+         * @description Requires the environment session cookie (anonymous permitted only for login/registration), trusted Origin, non-cross-site request and matching X-CSRF-Token before body parsing/authentication. Looks up the public session UUID and authenticated owner. Missing, already revoked and foreign sessions all return 404. Current-session revocation clears the cookie and returns csrfToken:null; revoking another session omits csrfToken. Exempt from account quotas. UUID syntax is case-insensitive, with no UUID-version restriction; lookup preserves the supplied case.
+         */
+        delete: operations["revokeAuthSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -121,8 +281,465 @@ export interface components {
             message: "Internal server error";
             requestId: string;
         };
+        /** @description CSRF verification token, bound to the opaque session cookie. This is not the cookie value. */
+        CsrfToken: string;
+        SessionPublicId: string;
+        /** @description Legacy records can omit class/section. No storage identity, credential or session evidence fields. */
+        StudentUser: {
+            id: string;
+            name: string;
+            email: string;
+            employeeId: string;
+            department: string;
+            profileImage: string | null;
+            createdAt: string;
+            /** @constant */
+            role: "student";
+            class?: string;
+            section?: string;
+        };
+        TeacherUser: {
+            id: string;
+            name: string;
+            email: string;
+            employeeId: string;
+            department: string;
+            profileImage: string | null;
+            createdAt: string;
+            /** @constant */
+            role: "teacher";
+        };
+        PublicUser: components["schemas"]["StudentUser"] | components["schemas"]["TeacherUser"];
+        /** @description Raw request object; whitespace-aware patterns bound trimmed values. Unknown keys are ignored. Valid teacher requests pass validation but return policy 403; public UI registration remains student-only. String limits describe validator bounds; Unicode counting and UTF-8 password byte limits remain server-enforced. */
+        RegistrationInput: ({
+            /** @description Trimmed length 2..50; ASCII letters and whitespace only. Raw leading/trailing whitespace is accepted. */
+            name: string;
+            /** @description Trimmed valid email, normalized with express-validator normalizeEmail; server/model validation is authoritative. */
+            email: string;
+            /** @description Trimmed alphanumeric institution/student identifier, length 3..20. Raw padding is accepted. */
+            employeeId: string;
+            /** @description At least six characters with uppercase/lowercase ASCII letters and a digit; maximum 72 UTF-8 bytes (not expressible as JSON Schema maxLength). Never trimmed. Server validator counts UTF-16/codepoint details independently. */
+            password: string;
+            /** @constant */
+            role: "student";
+            /** @description Trimmed length 2..50. Raw leading/trailing whitespace is accepted. */
+            department: string;
+            /** @description Trimmed length 1..100; required for students and validated when supplied for teachers. Raw padding is accepted. */
+            class: string;
+            /** @description Trimmed length 1..50; required for students and validated when supplied for teachers. Raw padding is accepted. */
+            section: string;
+        } & {
+            [key: string]: unknown;
+        }) | ({
+            /** @description Trimmed length 2..50; ASCII letters and whitespace only. Raw leading/trailing whitespace is accepted. */
+            name: string;
+            /** @description Trimmed valid email, normalized with express-validator normalizeEmail; server/model validation is authoritative. */
+            email: string;
+            /** @description Trimmed alphanumeric institution/student identifier, length 3..20. Raw padding is accepted. */
+            employeeId: string;
+            /** @description At least six characters with uppercase/lowercase ASCII letters and a digit; maximum 72 UTF-8 bytes (not expressible as JSON Schema maxLength). Never trimmed. Server validator counts UTF-16/codepoint details independently. */
+            password: string;
+            /** @constant */
+            role: "teacher";
+            /** @description Trimmed length 2..50. Raw leading/trailing whitespace is accepted. */
+            department: string;
+            /** @description Trimmed length 1..100; required for students and validated when supplied for teachers. Raw padding is accepted. */
+            class?: string;
+            /** @description Trimmed length 1..50; required for students and validated when supplied for teachers. Raw padding is accepted. */
+            section?: string;
+        } & {
+            [key: string]: unknown;
+        });
+        LoginInput: {
+            /** @description Trimmed valid email, normalized with express-validator normalizeEmail; server/model validation is authoritative. */
+            email: string;
+            /** @description Not trimmed; at most 72 UTF-8 bytes. Incorrect valid input returns generic 401. */
+            password: string;
+        } & {
+            [key: string]: unknown;
+        };
+        CsrfResponse: {
+            /** @constant */
+            success: true;
+            data: {
+                csrfToken: components["schemas"]["CsrfToken"];
+            };
+        };
+        ProfileResponse: {
+            /** @constant */
+            success: true;
+            data: {
+                user: components["schemas"]["PublicUser"];
+                csrfToken: components["schemas"]["CsrfToken"];
+            };
+        };
+        RegistrationResponse: {
+            /** @constant */
+            success: true;
+            /** @constant */
+            message: "Registration successful";
+            data: {
+                user: components["schemas"]["StudentUser"];
+                csrfToken: components["schemas"]["CsrfToken"];
+            };
+        };
+        LoginResponse: {
+            /** @constant */
+            success: true;
+            /** @constant */
+            message: "Signed in successfully";
+            data: {
+                user: components["schemas"]["PublicUser"];
+                csrfToken: components["schemas"]["CsrfToken"];
+            };
+        };
+        LogoutResponse: {
+            /** @constant */
+            success: true;
+            /** @constant */
+            message: "Signed out";
+            data: {
+                csrfToken: null;
+            };
+        };
+        LogoutAllResponse: {
+            /** @constant */
+            success: true;
+            /** @constant */
+            message: "All sessions signed out";
+            data: {
+                csrfToken: null;
+            };
+        };
+        PublicSession: {
+            id: components["schemas"]["SessionPublicId"];
+            current: boolean;
+            createdAt: string;
+            lastSeenAt: string;
+            idleExpiresAt: string;
+            absoluteExpiresAt: string;
+        };
+        SessionPagination: {
+            current: number;
+            pages: number;
+            total: number;
+        };
+        SessionListResponse: {
+            /** @constant */
+            success: true;
+            data: {
+                sessions: components["schemas"]["PublicSession"][];
+                pagination: components["schemas"]["SessionPagination"];
+            };
+        };
+        RevokeSessionResponse: {
+            /** @constant */
+            success: true;
+            data: {
+                /** @constant */
+                currentSessionRevoked: false;
+            } | {
+                /** @constant */
+                currentSessionRevoked: true;
+                csrfToken: null;
+            };
+        };
+        AuthBadRequest: {
+            /** @constant */
+            success: false;
+            /** @enum {string} */
+            message: "Request body must be an object" | "Invalid JSON body" | "Account already exists" | "Invalid session ID" | "Invalid report filters";
+        } | {
+            /** @constant */
+            success: false;
+            /** @constant */
+            message: "Validation failed";
+            errors: {
+                field: string;
+                message: string;
+            }[];
+        };
+        InvalidCredentials: {
+            /** @constant */
+            success: false;
+            /** @enum {string} */
+            message: "Invalid email or password";
+        };
+        AuthAttemptLimited: {
+            /** @constant */
+            success: false;
+            /** @enum {string} */
+            message: "Too many sign-in attempts. Try again later";
+        };
+        AuthUnavailable: components["schemas"]["Unavailable"] | {
+            /** @constant */
+            success: false;
+            /** @enum {string} */
+            message: "Authentication service temporarily unavailable";
+        };
+        SessionNotFound: {
+            /** @constant */
+            success: false;
+            /** @enum {string} */
+            message: "Session not found";
+        };
+        TransactionUnavailable: {
+            /** @constant */
+            success: false;
+            /** @constant */
+            code: "TRANSACTION_BUSY";
+            /** @constant */
+            message: "Transaction is busy. Reload and review before retrying";
+        } | {
+            /** @constant */
+            success: false;
+            /** @constant */
+            code: "TRANSACTION_UNCERTAIN";
+            /** @constant */
+            message: "Transaction outcome could not be confirmed in time. Check the result before retrying";
+        };
+        TransactionTimeout: {
+            /** @constant */
+            success: false;
+            /** @constant */
+            code: "TRANSACTION_TIMEOUT";
+            /** @constant */
+            message: "Transaction outcome could not be confirmed in time. Check the result before retrying";
+        };
+        UnexpectedServerError: {
+            /** @constant */
+            success: false;
+            /** @constant */
+            message: "Internal server error";
+            requestId: string;
+        };
+        CorsForbidden: {
+            /** @constant */
+            success: false;
+            /** @enum {string} */
+            message: "Origin is not allowed";
+        };
+        BootstrapForbidden: {
+            /** @constant */
+            success: false;
+            /** @enum {string} */
+            message: "Origin is not allowed" | "Request origin is not trusted";
+        };
+        CsrfForbidden: {
+            /** @constant */
+            success: false;
+            /** @constant */
+            code: "CSRF_INVALID";
+            /** @enum {string} */
+            message: "Request origin is not trusted" | "Session verification changed. Reload and review before retrying";
+        };
+        TeacherRegistrationForbidden: {
+            /** @constant */
+            success: false;
+            /** @enum {string} */
+            message: "Teacher accounts are institution-managed. Contact your institution";
+        };
     };
-    responses: never;
+    responses: {
+        /** @description Invalid body, malformed JSON or operation-specific input. Validation errors contain field/message pairs without submitted values. */
+        AuthBadRequestResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["NoStore"];
+                "X-Robots-Tag": components["headers"]["NoRobots"];
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthBadRequest"];
+            };
+        };
+        /** @description CORS rejects disallowed Origin before API privacy headers. Unsafe methods require trusted Origin and a valid cookie-bound CSRF token before parsing or authentication. Bootstrap cross-site and teacher-registration policy failures are uncoded. */
+        BootstrapForbiddenResponse: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                "X-Robots-Tag"?: "noindex, nofollow";
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["BootstrapForbidden"];
+            };
+        };
+        /** @description A supplied body exceeds the global 64 KiB parser limit. */
+        PayloadTooLargeResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["NoStore"];
+                "X-Robots-Tag": components["headers"]["NoRobots"];
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["PayloadTooLarge"];
+            };
+        };
+        /** @description Shared admission exceeded: CSRF existing-context quota 60/minute, new anonymous allocation 2000/IP/minute; protected reads 180/account/minute. */
+        RateLimitedResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["NoStore"];
+                "X-Robots-Tag": components["headers"]["NoRobots"];
+                "X-Request-ID": components["headers"]["RequestId"];
+                "Retry-After": components["headers"]["RetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["RateLimited"];
+            };
+        };
+        /** @description Unexpected global error; body and header contain the request ID. */
+        UnexpectedServerErrorResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["NoStore"];
+                "X-Robots-Tag": components["headers"]["NoRobots"];
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["UnexpectedServerError"];
+            };
+        };
+        /** @description Readiness, shared-counter, session-authority or authentication-service failure. Existing cookies are retained. Transaction outcomes require review before explicit retry. */
+        AuthUnavailableResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["NoStore"];
+                "X-Robots-Tag": components["headers"]["NoRobots"];
+                "X-Request-ID": components["headers"]["RequestId"];
+                /** @description Present as 1 for readiness/counter failures; absent for authority, controller and transaction failures. */
+                "Retry-After"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthUnavailable"];
+            };
+        };
+        /** @description Request response budget expired, or the transaction outcome could not be confirmed in time. Check the result before retrying. */
+        RequestTimeoutResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["NoStore"];
+                "X-Robots-Tag": components["headers"]["NoRobots"];
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["RequestTimeout"];
+            };
+        };
+        /** @description CORS rejects disallowed Origin before API privacy headers. Unsafe methods require trusted Origin and a valid cookie-bound CSRF token before parsing or authentication. Bootstrap cross-site and teacher-registration policy failures are uncoded. */
+        AuthCsrfForbiddenResponse: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                "X-Robots-Tag"?: "noindex, nofollow";
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["CorsForbidden"] | components["schemas"]["CsrfForbidden"] | components["schemas"]["TeacherRegistrationForbidden"];
+            };
+        };
+        /** @description Login/registration attempt quota: 10 per normalized email, IP and operation in a fixed 15-minute window; uncoded envelope. */
+        AuthAttemptLimitedResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["NoStore"];
+                "X-Robots-Tag": components["headers"]["NoRobots"];
+                "X-Request-ID": components["headers"]["RequestId"];
+                "Retry-After": components["headers"]["RetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthAttemptLimited"];
+            };
+        };
+        /** @description Readiness, shared-counter, session-authority or authentication-service failure. Existing cookies are retained. Transaction outcomes require review before explicit retry. */
+        AuthTransactionUnavailableResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["NoStore"];
+                "X-Robots-Tag": components["headers"]["NoRobots"];
+                "X-Request-ID": components["headers"]["RequestId"];
+                /** @description Present as 1 for readiness/counter failures; absent for authority, controller and transaction failures. */
+                "Retry-After"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthUnavailable"] | components["schemas"]["TransactionUnavailable"];
+            };
+        };
+        /** @description Request response budget expired, or the transaction outcome could not be confirmed in time. Check the result before retrying. */
+        AuthTransactionTimeoutResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["NoStore"];
+                "X-Robots-Tag": components["headers"]["NoRobots"];
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["RequestTimeout"] | components["schemas"]["TransactionTimeout"];
+            };
+        };
+        /** @description Unknown, inactive or incorrect credentials use the same generic response. */
+        InvalidCredentialsResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["NoStore"];
+                "X-Robots-Tag": components["headers"]["NoRobots"];
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["InvalidCredentials"];
+            };
+        };
+        /** @description CORS rejects disallowed Origin before API privacy headers. Unsafe methods require trusted Origin and a valid cookie-bound CSRF token before parsing or authentication. Bootstrap cross-site and teacher-registration policy failures are uncoded. */
+        loginUser403Response: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                "X-Robots-Tag"?: "noindex, nofollow";
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["CorsForbidden"] | components["schemas"]["CsrfForbidden"];
+            };
+        };
+        /** @description Missing, expired, revoked or invalid authenticated session. */
+        UnauthenticatedResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["NoStore"];
+                "X-Robots-Tag": components["headers"]["NoRobots"];
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Unauthenticated"];
+            };
+        };
+        /** @description CORS rejects disallowed Origin before API privacy headers. Unsafe methods require trusted Origin and a valid cookie-bound CSRF token before parsing or authentication. Bootstrap cross-site and teacher-registration policy failures are uncoded. */
+        CorsForbiddenResponse: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                "X-Robots-Tag"?: "noindex, nofollow";
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["CorsForbidden"];
+            };
+        };
+        /** @description No unrevoked session with this public ID owned by the signed-in account. */
+        SessionNotFoundResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["NoStore"];
+                "X-Robots-Tag": components["headers"]["NoRobots"];
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SessionNotFound"];
+            };
+        };
+    };
     parameters: never;
     requestBodies: never;
     headers: {
@@ -272,6 +889,302 @@ export interface operations {
                     "application/json": components["schemas"]["RequestTimeout"];
                 };
             };
+        };
+    };
+    getAuthCsrf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Obtain the current browser CSRF token */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsrfResponse"];
+                };
+            };
+            400: components["responses"]["AuthBadRequestResponse"];
+            403: components["responses"]["BootstrapForbiddenResponse"];
+            413: components["responses"]["PayloadTooLargeResponse"];
+            429: components["responses"]["RateLimitedResponse"];
+            500: components["responses"]["UnexpectedServerErrorResponse"];
+            503: components["responses"]["AuthUnavailableResponse"];
+            504: components["responses"]["RequestTimeoutResponse"];
+        };
+    };
+    registerUser: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact configured trusted origin. Sec-Fetch-Site=cross-site is rejected even for a trusted Origin. */
+                Origin: string;
+                /** @description Cookie-bound token returned by GET /api/auth/csrf. Checked before parsing the body or authenticating the account. */
+                "X-CSRF-Token": components["schemas"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description JSON or URL-encoded object. Unknown fields are ignored. String fields are trimmed/normalized where described; whitespace-aware patterns accept raw padding and bound the trimmed values. Runtime express-validator and model validation remain authoritative. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["RegistrationInput"];
+            };
+        };
+        responses: {
+            /** @description Register a student and rotate the session */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationResponse"];
+                };
+            };
+            400: components["responses"]["AuthBadRequestResponse"];
+            403: components["responses"]["AuthCsrfForbiddenResponse"];
+            413: components["responses"]["PayloadTooLargeResponse"];
+            429: components["responses"]["AuthAttemptLimitedResponse"];
+            500: components["responses"]["UnexpectedServerErrorResponse"];
+            503: components["responses"]["AuthTransactionUnavailableResponse"];
+            504: components["responses"]["AuthTransactionTimeoutResponse"];
+        };
+    };
+    loginUser: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact configured trusted origin. Sec-Fetch-Site=cross-site is rejected even for a trusted Origin. */
+                Origin: string;
+                /** @description Cookie-bound token returned by GET /api/auth/csrf. Checked before parsing the body or authenticating the account. */
+                "X-CSRF-Token": components["schemas"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description JSON or URL-encoded object. Unknown fields are ignored. String fields are trimmed/normalized where described; whitespace-aware patterns accept raw padding and bound the trimmed values. Runtime express-validator and model validation remain authoritative. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["LoginInput"];
+            };
+        };
+        responses: {
+            /** @description Sign in and rotate the session */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            400: components["responses"]["AuthBadRequestResponse"];
+            401: components["responses"]["InvalidCredentialsResponse"];
+            403: components["responses"]["loginUser403Response"];
+            413: components["responses"]["PayloadTooLargeResponse"];
+            429: components["responses"]["AuthAttemptLimitedResponse"];
+            500: components["responses"]["UnexpectedServerErrorResponse"];
+            503: components["responses"]["AuthTransactionUnavailableResponse"];
+            504: components["responses"]["AuthTransactionTimeoutResponse"];
+        };
+    };
+    getUserProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read the current public account */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileResponse"];
+                };
+            };
+            400: components["responses"]["AuthBadRequestResponse"];
+            401: components["responses"]["UnauthenticatedResponse"];
+            403: components["responses"]["CorsForbiddenResponse"];
+            413: components["responses"]["PayloadTooLargeResponse"];
+            429: components["responses"]["RateLimitedResponse"];
+            500: components["responses"]["UnexpectedServerErrorResponse"];
+            503: components["responses"]["AuthUnavailableResponse"];
+            504: components["responses"]["RequestTimeoutResponse"];
+        };
+    };
+    logoutUser: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact configured trusted origin. Sec-Fetch-Site=cross-site is rejected even for a trusted Origin. */
+                Origin: string;
+                /** @description Cookie-bound token returned by GET /api/auth/csrf. Checked before parsing the body or authenticating the account. */
+                "X-CSRF-Token": components["schemas"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sign out the current session */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoutResponse"];
+                };
+            };
+            400: components["responses"]["AuthBadRequestResponse"];
+            401: components["responses"]["UnauthenticatedResponse"];
+            403: components["responses"]["loginUser403Response"];
+            413: components["responses"]["PayloadTooLargeResponse"];
+            500: components["responses"]["UnexpectedServerErrorResponse"];
+            503: components["responses"]["AuthUnavailableResponse"];
+            504: components["responses"]["RequestTimeoutResponse"];
+        };
+    };
+    logoutAll: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact configured trusted origin. Sec-Fetch-Site=cross-site is rejected even for a trusted Origin. */
+                Origin: string;
+                /** @description Cookie-bound token returned by GET /api/auth/csrf. Checked before parsing the body or authenticating the account. */
+                "X-CSRF-Token": components["schemas"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sign out all account sessions */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogoutAllResponse"];
+                };
+            };
+            400: components["responses"]["AuthBadRequestResponse"];
+            401: components["responses"]["UnauthenticatedResponse"];
+            403: components["responses"]["loginUser403Response"];
+            413: components["responses"]["PayloadTooLargeResponse"];
+            500: components["responses"]["UnexpectedServerErrorResponse"];
+            503: components["responses"]["AuthTransactionUnavailableResponse"];
+            504: components["responses"]["AuthTransactionTimeoutResponse"];
+        };
+    };
+    listAuthSessions: {
+        parameters: {
+            query?: {
+                page?: string;
+                limit?: string;
+                /** @description Validated compatibility field; does not filter this session list. Real calendar day; range constraints described above. */
+                startDate?: string;
+                /** @description Validated compatibility field; does not filter this session list. Real calendar day; range constraints described above. */
+                endDate?: string;
+                /** @description Validated compatibility field; does not filter sessions. Limit 100 JavaScript UTF-16 code units; JSON Schema counts Unicode code points. */
+                subject?: string;
+                /** @description Validated compatibility field; does not filter sessions. Limit 100 JavaScript UTF-16 code units; JSON Schema counts Unicode code points. */
+                class?: string;
+                /** @description Validated compatibility field; does not filter sessions. Limit 100 JavaScript UTF-16 code units; JSON Schema counts Unicode code points. */
+                section?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List active account sessions */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionListResponse"];
+                };
+            };
+            400: components["responses"]["AuthBadRequestResponse"];
+            401: components["responses"]["UnauthenticatedResponse"];
+            403: components["responses"]["CorsForbiddenResponse"];
+            413: components["responses"]["PayloadTooLargeResponse"];
+            429: components["responses"]["RateLimitedResponse"];
+            500: components["responses"]["UnexpectedServerErrorResponse"];
+            503: components["responses"]["AuthUnavailableResponse"];
+            504: components["responses"]["RequestTimeoutResponse"];
+        };
+    };
+    revokeAuthSession: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact configured trusted origin. Sec-Fetch-Site=cross-site is rejected even for a trusted Origin. */
+                Origin: string;
+                /** @description Cookie-bound token returned by GET /api/auth/csrf. Checked before parsing the body or authenticating the account. */
+                "X-CSRF-Token": components["schemas"]["CsrfToken"];
+            };
+            path: {
+                sessionId: components["schemas"]["SessionPublicId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoke one active account session */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokeSessionResponse"];
+                };
+            };
+            400: components["responses"]["AuthBadRequestResponse"];
+            401: components["responses"]["UnauthenticatedResponse"];
+            403: components["responses"]["loginUser403Response"];
+            404: components["responses"]["SessionNotFoundResponse"];
+            413: components["responses"]["PayloadTooLargeResponse"];
+            500: components["responses"]["UnexpectedServerErrorResponse"];
+            503: components["responses"]["AuthUnavailableResponse"];
+            504: components["responses"]["RequestTimeoutResponse"];
         };
     };
 }

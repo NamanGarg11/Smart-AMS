@@ -60,16 +60,15 @@ export default function RegisterPage() {
       email: formData.email,
       employeeId: formData.employeeId,
       password: formData.password,
-      role: formData.role,
-      department: formData.department,
-      ...(formData.role === 'student' && {
-        class: formData.class,
-        section: formData.section
-      })
+      department: formData.department
     };
 
+    const registration: RegistrationInput = formData.role === 'student'
+      ? { ...userData, role: formData.role, class: formData.class, section: formData.section }
+      : { ...userData, role: formData.role };
+
     try {
-      const success = await register(userData);
+      const success = await register(registration);
       if (success) router.replace(success.role === 'teacher' ? '/teacher/dashboard' : '/student/dashboard');
     } finally { submitting.current = false; setIsLoading(false); }
   };

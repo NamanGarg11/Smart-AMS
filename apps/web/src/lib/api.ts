@@ -1,6 +1,6 @@
-import type { operations } from '../../../../packages/contracts/src/api';
-import axios, { AxiosError, CanceledError, type InternalAxiosRequestConfig } from 'axios';
-import type { RegistrationInput, LectureInput, QueryParams } from '@/types';
+import type { components, operations } from '../../../../packages/contracts/src/api';
+import axios, { AxiosError, CanceledError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
+import type { RegistrationInput, LoginInput, LectureInput, QueryParams } from '@/types';
 
 const requestLimitMs = 10000;
 
@@ -24,7 +24,7 @@ async function getCsrf() {
   if (csrfToken) return csrfToken;
   if (!csrfRequest) {
     const generation = authGeneration;
-    const pending = api.get('/api/auth/csrf').then(response => {
+    const pending = api.get<components['schemas']['CsrfResponse']>('/api/auth/csrf').then(response => {
       const token = response.data.data.csrfToken;
       if (typeof token !== 'string') throw new Error('Unable to verify this session');
       if (generation !== authGeneration) throw new Error('Session changed. Review before retrying.');
@@ -98,13 +98,13 @@ api.interceptors.response.use(response => {
 
 // Auth API
 export const authApi = {
-  register: (userData: RegistrationInput) => api.post('/api/auth/register', userData),
-  login: (credentials: { email: string; password: string }) => api.post('/api/auth/login', credentials),
-  getProfile: (signal?: AbortSignal) => api.get('/api/auth/profile', { signal }),
-  logout: () => api.post('/api/auth/logout'),
-  logoutAll: () => api.post('/api/auth/logout-all'),
-  getSessions: (page = 1, signal?: AbortSignal) => api.get('/api/auth/sessions', { params: { page, limit: 20 }, signal }),
-  revokeSession: (id: string) => api.delete(`/api/auth/sessions/${id}`),
+  register: (userData: RegistrationInput) => api.post<components['schemas']['RegistrationResponse'], AxiosResponse<components['schemas']['RegistrationResponse']>, RegistrationInput>('/api/auth/register', userData),
+  login: (credentials: LoginInput) => api.post<components['schemas']['LoginResponse'], AxiosResponse<components['schemas']['LoginResponse']>, LoginInput>('/api/auth/login', credentials),
+  getProfile: (signal?: AbortSignal) => api.get<components['schemas']['ProfileResponse']>('/api/auth/profile', { signal }),
+  logout: () => api.post<components['schemas']['LogoutResponse']>('/api/auth/logout'),
+  logoutAll: () => api.post<components['schemas']['LogoutAllResponse']>('/api/auth/logout-all'),
+  getSessions: (page = 1, signal?: AbortSignal) => api.get<components['schemas']['SessionListResponse']>('/api/auth/sessions', { params: { page, limit: 20 }, signal }),
+  revokeSession: (id: string) => api.delete<components['schemas']['RevokeSessionResponse']>(`/api/auth/sessions/${id}`),
 };
 
 // Lecture API

@@ -5,18 +5,12 @@ import { Navigation } from '@/components/layout/Navigation';
 import { authApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/errors';
 
-interface Session {
-  id: string;
-  current: boolean;
-  createdAt: string;
-  lastSeenAt: string;
-  idleExpiresAt?: string;
-  absoluteExpiresAt?: string;
-}
+import type { PublicSession } from '@/types';
+
 const button = 'min-h-11 rounded-md border border-gray-400 px-4 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-700 disabled:opacity-50';
 
 export default function SessionsPage() {
-  const [sessions, setSessions] = useState<Session[]>([]);
+  const [sessions, setSessions] = useState<PublicSession[]>([]);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(0);
   const [version, setVersion] = useState(0);
@@ -43,11 +37,13 @@ export default function SessionsPage() {
   const revoke = async (id?: string) => {
     setBusy(true); setError(''); setMessage('');
     try {
-      const response = id ? await authApi.revokeSession(id) : await authApi.logoutAll();
+      let currentSessionRevoked = true;
+      if (id) currentSessionRevoked = (await authApi.revokeSession(id)).data.data.currentSessionRevoked;
+      else await authApi.logoutAll();
       setConfirmAll(false);
       // Confirmed own/all revocation clears auth in the API/context event path;
       // do not depend on a second profile request succeeding during an outage.
-      if (!id || response.data.data.currentSessionRevoked) return;
+      if (currentSessionRevoked) return;
       else {
         setMessage('Session signed out.');
         setVersion(value => value + 1);

@@ -1,15 +1,7 @@
-export interface User {
-  id: string;
-  name: string;
-  email: string;
-  employeeId: string;
-  role: 'teacher' | 'student';
-  department: string;
-  class?: string;
-  section?: string;
-  profileImage?: string;
-  createdAt: string;
-}
+import type { components } from '../../../../packages/contracts/src/api';
+
+export type User = components['schemas']['PublicUser'];
+export type PublicSession = components['schemas']['PublicSession'];
 
 export interface Lecture {
   _id: string;
@@ -78,16 +70,8 @@ export interface ApiResponse<T> {
   error?: string;
 }
 
-export interface RegistrationInput {
-  name: string;
-  email: string;
-  employeeId: string;
-  password: string;
-  role: 'teacher' | 'student';
-  department: string;
-  class?: string;
-  section?: string;
-}
+export type RegistrationInput = components['schemas']['RegistrationInput'];
+export type LoginInput = components['schemas']['LoginInput'];
 
 export type LectureInput = Pick<Lecture, 'lectureNumber' | 'lectureName' | 'subject' | 'class' | 'section' | 'date' | 'startTime' | 'endTime'>;
 export type QueryParams = Record<string, string | number | undefined>;

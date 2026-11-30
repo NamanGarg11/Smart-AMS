@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
-  title: Smart Attendance public API — planner slice
+  title: Smart Attendance public API — planner and authentication slices
   version: 0.1.0
   description: >-
-    Partial public wire contract covering only GET /api/attendance/planner.
-    Other authentication, lecture, report, override and QR operations remain outside
-    this document. MongoDB documents and private identity/evidence fields are not DTOs.
+    Partial public wire contract covering GET /api/attendance/planner and the eight
+    existing authentication/browser-session operations. Lecture, report, override
+    and QR operations remain outside this document. MongoDB documents and private identity/evidence fields are not DTOs.
 paths:
   /api/attendance/planner:
     get:
@@ -155,18 +155,512 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ServerError'
+  /api/auth/csrf:
+    get:
+      operationId: getAuthCsrf
+      summary: Obtain the current browser CSRF token
+      description: "Cookie authentication only; no Origin or CSRF header is required for this safe GET. A
+        supplied disallowed Origin is rejected by CORS. Allows no cookie: allocates a 15-minute anonymous context.
+        Existing valid contexts reuse the token. Bootstrap does not check account authority.
+        Anonymous allocation is limited to 2000/IP/minute and an existing context to 60/minute.
+        These are opaque HttpOnly cookies, never bearer credentials in the JSON body. A cross-site
+        fetch returns an uncoded 403."
+      security:
+        - {}
+        - productionSession: []
+        - developmentSession: []
+      responses:
+        "200":
+          description: Obtain the current browser CSRF token
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CsrfResponse"
+        "400":
+          $ref: "#/components/responses/AuthBadRequestResponse"
+        "403":
+          $ref: "#/components/responses/BootstrapForbiddenResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitedResponse"
+        "500":
+          $ref: "#/components/responses/UnexpectedServerErrorResponse"
+        "503":
+          $ref: "#/components/responses/AuthUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/RequestTimeoutResponse"
+  /api/auth/register:
+    post:
+      operationId: registerUser
+      summary: Register a student and rotate the session
+      description: Requires the environment session cookie (anonymous permitted only for
+        login/registration), trusted Origin, non-cross-site request and matching X-CSRF-Token before
+        body parsing/authentication. role accepts teacher or student during validation; valid
+        teacher requests return 403 because accounts are institution-managed. Student registration
+        rotates/revokes the previous context atomically and returns 201. Unknown keys are ignored.
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: Origin
+          in: header
+          required: true
+          description: Exact configured trusted origin. Sec-Fetch-Site=cross-site is rejected even for a
+            trusted Origin.
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Cookie-bound token returned by GET /api/auth/csrf. Checked before parsing the body or
+            authenticating the account.
+          schema:
+            $ref: "#/components/schemas/CsrfToken"
+      requestBody:
+        required: true
+        description: JSON or URL-encoded object. Unknown fields are ignored. String fields are
+          trimmed/normalized where described; whitespace-aware patterns accept raw padding and bound
+          the trimmed values. Runtime express-validator and model validation remain authoritative.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegistrationInput"
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/RegistrationInput"
+      responses:
+        "201":
+          description: Register a student and rotate the session
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistrationResponse"
+        "400":
+          $ref: "#/components/responses/AuthBadRequestResponse"
+        "403":
+          $ref: "#/components/responses/AuthCsrfForbiddenResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/AuthAttemptLimitedResponse"
+        "500":
+          $ref: "#/components/responses/UnexpectedServerErrorResponse"
+        "503":
+          $ref: "#/components/responses/AuthTransactionUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/AuthTransactionTimeoutResponse"
+  /api/auth/login:
+    post:
+      operationId: loginUser
+      summary: Sign in and rotate the session
+      description: Requires the environment session cookie (anonymous permitted only for
+        login/registration), trusted Origin, non-cross-site request and matching X-CSRF-Token before
+        body parsing/authentication. Email is trimmed and normalized with express-validator
+        normalizeEmail. Successful login rotates/revokes the previous context atomically. Passwords
+        are not trimmed.
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: Origin
+          in: header
+          required: true
+          description: Exact configured trusted origin. Sec-Fetch-Site=cross-site is rejected even for a
+            trusted Origin.
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Cookie-bound token returned by GET /api/auth/csrf. Checked before parsing the body or
+            authenticating the account.
+          schema:
+            $ref: "#/components/schemas/CsrfToken"
+      requestBody:
+        required: true
+        description: JSON or URL-encoded object. Unknown fields are ignored. String fields are
+          trimmed/normalized where described; whitespace-aware patterns accept raw padding and bound
+          the trimmed values. Runtime express-validator and model validation remain authoritative.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginInput"
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/LoginInput"
+      responses:
+        "200":
+          description: Sign in and rotate the session
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/AuthBadRequestResponse"
+        "401":
+          $ref: "#/components/responses/InvalidCredentialsResponse"
+        "403":
+          $ref: "#/components/responses/loginUser403Response"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/AuthAttemptLimitedResponse"
+        "500":
+          $ref: "#/components/responses/UnexpectedServerErrorResponse"
+        "503":
+          $ref: "#/components/responses/AuthTransactionUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/AuthTransactionTimeoutResponse"
+  /api/auth/profile:
+    get:
+      operationId: getUserProfile
+      summary: Read the current public account
+      description: Cookie authentication only; no Origin or CSRF header is required for this safe GET. A
+        supplied disallowed Origin is rejected by CORS. Authenticated reads may refresh the idle
+        cookie after five minutes. Returns the public user and cookie-bound CSRF token. Student
+        cohort fields may be absent on legacy records; teacher responses omit them.
+      security:
+        - productionSession: []
+        - developmentSession: []
+      responses:
+        "200":
+          description: Read the current public account
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileResponse"
+        "400":
+          $ref: "#/components/responses/AuthBadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/CorsForbiddenResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitedResponse"
+        "500":
+          $ref: "#/components/responses/UnexpectedServerErrorResponse"
+        "503":
+          $ref: "#/components/responses/AuthUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/RequestTimeoutResponse"
+  /api/auth/logout:
+    post:
+      operationId: logoutUser
+      summary: Sign out the current session
+      description: Requires the environment session cookie (anonymous permitted only for
+        login/registration), trusted Origin, non-cross-site request and matching X-CSRF-Token before
+        body parsing/authentication. Requires an authenticated account. Revokes the current record
+        and clears the environment cookie with the original Path/HttpOnly/Secure/SameSite
+        attributes. Exempt from account quotas.
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: Origin
+          in: header
+          required: true
+          description: Exact configured trusted origin. Sec-Fetch-Site=cross-site is rejected even for a
+            trusted Origin.
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Cookie-bound token returned by GET /api/auth/csrf. Checked before parsing the body or
+            authenticating the account.
+          schema:
+            $ref: "#/components/schemas/CsrfToken"
+      responses:
+        "200":
+          description: Sign out the current session
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogoutResponse"
+        "400":
+          $ref: "#/components/responses/AuthBadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/loginUser403Response"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "500":
+          $ref: "#/components/responses/UnexpectedServerErrorResponse"
+        "503":
+          $ref: "#/components/responses/AuthUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/RequestTimeoutResponse"
+  /api/auth/logout-all:
+    post:
+      operationId: logoutAll
+      summary: Sign out all account sessions
+      description: Requires the environment session cookie (anonymous permitted only for
+        login/registration), trusted Origin, non-cross-site request and matching X-CSRF-Token before
+        body parsing/authentication. Requires an authenticated account. Atomically increments the
+        durable account epoch, revokes sessions and clears the environment cookie. Exempt from
+        account quotas.
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: Origin
+          in: header
+          required: true
+          description: Exact configured trusted origin. Sec-Fetch-Site=cross-site is rejected even for a
+            trusted Origin.
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Cookie-bound token returned by GET /api/auth/csrf. Checked before parsing the body or
+            authenticating the account.
+          schema:
+            $ref: "#/components/schemas/CsrfToken"
+      responses:
+        "200":
+          description: Sign out all account sessions
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogoutAllResponse"
+        "400":
+          $ref: "#/components/responses/AuthBadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/loginUser403Response"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "500":
+          $ref: "#/components/responses/UnexpectedServerErrorResponse"
+        "503":
+          $ref: "#/components/responses/AuthTransactionUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/AuthTransactionTimeoutResponse"
+  /api/auth/sessions:
+    get:
+      operationId: listAuthSessions
+      summary: List active account sessions
+      description: "Cookie authentication only; no Origin or CSRF header is required for this safe GET. A
+        supplied disallowed Origin is rejected by CORS. Authenticated reads may refresh the idle
+        cookie after five minutes. Lists only this account’s unrevoked, unexpired sessions matching
+        its current credential tag and session epoch, newest first. Only page and limit affect the
+        result. Compatibility: startDate/endDate/subject/class/section are validated by the shared
+        report validator but do not filter sessions. Dates must be real YYYY-MM-DD days, start <=
+        end and span <= 366 days. Other keys are ignored; repeated consumed keys return 400.
+        Defaults page=1, limit=10."
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: string
+            pattern: ^(?:[1-9][0-9]{0,4}|100000)$
+            default: "1"
+        - name: limit
+          in: query
+          schema:
+            type: string
+            pattern: ^(?:[1-9][0-9]?|100)$
+            default: "10"
+        - name: startDate
+          in: query
+          description: Validated compatibility field; does not filter this session list. Real calendar day;
+            range constraints described above.
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+        - name: endDate
+          in: query
+          description: Validated compatibility field; does not filter this session list. Real calendar day;
+            range constraints described above.
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+        - name: subject
+          in: query
+          description: Validated compatibility field; does not filter sessions. Limit 100 JavaScript UTF-16
+            code units; JSON Schema counts Unicode code points.
+          schema:
+            type: string
+            maxLength: 100
+        - name: class
+          in: query
+          description: Validated compatibility field; does not filter sessions. Limit 100 JavaScript UTF-16
+            code units; JSON Schema counts Unicode code points.
+          schema:
+            type: string
+            maxLength: 100
+        - name: section
+          in: query
+          description: Validated compatibility field; does not filter sessions. Limit 100 JavaScript UTF-16
+            code units; JSON Schema counts Unicode code points.
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: List active account sessions
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionListResponse"
+        "400":
+          $ref: "#/components/responses/AuthBadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/CorsForbiddenResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitedResponse"
+        "500":
+          $ref: "#/components/responses/UnexpectedServerErrorResponse"
+        "503":
+          $ref: "#/components/responses/AuthUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/RequestTimeoutResponse"
+  /api/auth/sessions/{sessionId}:
+    delete:
+      operationId: revokeAuthSession
+      summary: Revoke one active account session
+      description: Requires the environment session cookie (anonymous permitted only for
+        login/registration), trusted Origin, non-cross-site request and matching X-CSRF-Token before
+        body parsing/authentication. Looks up the public session UUID and authenticated owner.
+        Missing, already revoked and foreign sessions all return 404. Current-session revocation
+        clears the cookie and returns csrfToken:null; revoking another session omits csrfToken.
+        Exempt from account quotas. UUID syntax is case-insensitive, with no UUID-version
+        restriction; lookup preserves the supplied case.
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: Origin
+          in: header
+          required: true
+          description: Exact configured trusted origin. Sec-Fetch-Site=cross-site is rejected even for a
+            trusted Origin.
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Cookie-bound token returned by GET /api/auth/csrf. Checked before parsing the body or
+            authenticating the account.
+          schema:
+            $ref: "#/components/schemas/CsrfToken"
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/SessionPublicId"
+      responses:
+        "200":
+          description: Revoke one active account session
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevokeSessionResponse"
+        "400":
+          $ref: "#/components/responses/AuthBadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/loginUser403Response"
+        "404":
+          $ref: "#/components/responses/SessionNotFoundResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "500":
+          $ref: "#/components/responses/UnexpectedServerErrorResponse"
+        "503":
+          $ref: "#/components/responses/AuthUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/RequestTimeoutResponse"
+
 components:
   securitySchemes:
     productionSession:
       type: apiKey
       in: cookie
       name: __Host-session
-      description: Production HttpOnly Secure SameSite=Lax host-only cookie, Path=/.
+      description: >-
+        Production opaque HttpOnly Secure SameSite=Lax host-only cookie, Path=/.
+        Anonymous contexts are accepted by CSRF bootstrap, login and registration;
+        other authentication operations require an authenticated context.
     developmentSession:
       type: apiKey
       in: cookie
       name: attendance_session
-      description: Non-production HttpOnly SameSite=Lax cookie, Path=/. Only the configured environment's cookie name is accepted.
+      description: >-
+        Non-production opaque HttpOnly SameSite=Lax cookie, Path=/. Only the
+        configured environment's cookie name is accepted. Anonymous contexts are
+        accepted by CSRF bootstrap, login and registration; other authentication
+        operations require an authenticated context.
   headers:
     NoStore:
       required: true
@@ -184,6 +678,281 @@ components:
       required: true
       description: Positive integer number of seconds before an explicit retry; always present for 429.
       schema: { type: string, pattern: '^[1-9][0-9]*$' }
+  responses:
+    AuthBadRequestResponse:
+      description: Invalid body, malformed JSON or operation-specific input. Validation errors contain
+        field/message pairs without submitted values.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AuthBadRequest"
+    BootstrapForbiddenResponse:
+      description: CORS rejects disallowed Origin before API privacy headers. Unsafe methods require
+        trusted Origin and a valid cookie-bound CSRF token before parsing or authentication. Bootstrap
+        cross-site and teacher-registration policy failures are uncoded.
+      headers:
+        Cache-Control:
+          required: false
+          schema:
+            type: string
+            const: no-store
+        X-Robots-Tag:
+          required: false
+          schema:
+            type: string
+            const: noindex, nofollow
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/BootstrapForbidden"
+    PayloadTooLargeResponse:
+      description: A supplied body exceeds the global 64 KiB parser limit.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/PayloadTooLarge"
+    RateLimitedResponse:
+      description: "Shared admission exceeded: CSRF existing-context quota 60/minute, new anonymous
+        allocation 2000/IP/minute; protected reads 180/account/minute."
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/RateLimited"
+    UnexpectedServerErrorResponse:
+      description: Unexpected global error; body and header contain the request ID.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/UnexpectedServerError"
+    AuthUnavailableResponse:
+      description: Readiness, shared-counter, session-authority or authentication-service failure.
+        Existing cookies are retained. Transaction outcomes require review before explicit retry.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Retry-After:
+          required: false
+          description: Present as 1 for readiness/counter failures; absent for authority, controller and
+            transaction failures.
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]*$
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AuthUnavailable"
+    RequestTimeoutResponse:
+      description: Request response budget expired, or the transaction outcome could not be confirmed in
+        time. Check the result before retrying.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/RequestTimeout"
+    AuthCsrfForbiddenResponse:
+      description: CORS rejects disallowed Origin before API privacy headers. Unsafe methods require
+        trusted Origin and a valid cookie-bound CSRF token before parsing or authentication. Bootstrap
+        cross-site and teacher-registration policy failures are uncoded.
+      headers:
+        Cache-Control:
+          required: false
+          schema:
+            type: string
+            const: no-store
+        X-Robots-Tag:
+          required: false
+          schema:
+            type: string
+            const: noindex, nofollow
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/CorsForbidden"
+              - $ref: "#/components/schemas/CsrfForbidden"
+              - $ref: "#/components/schemas/TeacherRegistrationForbidden"
+    AuthAttemptLimitedResponse:
+      description: "Login/registration attempt quota: 10 per normalized email, IP and operation in a fixed
+        15-minute window; uncoded envelope."
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AuthAttemptLimited"
+    AuthTransactionUnavailableResponse:
+      description: Readiness, shared-counter, session-authority or authentication-service failure.
+        Existing cookies are retained. Transaction outcomes require review before explicit retry.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Retry-After:
+          required: false
+          description: Present as 1 for readiness/counter failures; absent for authority, controller and
+            transaction failures.
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]*$
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/AuthUnavailable"
+              - $ref: "#/components/schemas/TransactionUnavailable"
+    AuthTransactionTimeoutResponse:
+      description: Request response budget expired, or the transaction outcome could not be confirmed in
+        time. Check the result before retrying.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/RequestTimeout"
+              - $ref: "#/components/schemas/TransactionTimeout"
+    InvalidCredentialsResponse:
+      description: Unknown, inactive or incorrect credentials use the same generic response.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/InvalidCredentials"
+    loginUser403Response:
+      description: CORS rejects disallowed Origin before API privacy headers. Unsafe methods require
+        trusted Origin and a valid cookie-bound CSRF token before parsing or authentication. Bootstrap
+        cross-site and teacher-registration policy failures are uncoded.
+      headers:
+        Cache-Control:
+          required: false
+          schema:
+            type: string
+            const: no-store
+        X-Robots-Tag:
+          required: false
+          schema:
+            type: string
+            const: noindex, nofollow
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/CorsForbidden"
+              - $ref: "#/components/schemas/CsrfForbidden"
+    UnauthenticatedResponse:
+      description: Missing, expired, revoked or invalid authenticated session.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Unauthenticated"
+    CorsForbiddenResponse:
+      description: CORS rejects disallowed Origin before API privacy headers. Unsafe methods require
+        trusted Origin and a valid cookie-bound CSRF token before parsing or authentication. Bootstrap
+        cross-site and teacher-registration policy failures are uncoded.
+      headers:
+        Cache-Control:
+          required: false
+          schema:
+            type: string
+            const: no-store
+        X-Robots-Tag:
+          required: false
+          schema:
+            type: string
+            const: noindex, nofollow
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/CorsForbidden"
+    SessionNotFoundResponse:
+      description: No unrevoked session with this public ID owned by the signed-in account.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/SessionNotFound"
   schemas:
     AttendanceForecastStatus:
       type: string
@@ -322,3 +1091,667 @@ components:
             success: { type: boolean, const: false }
             message: { type: string, const: Internal server error }
             requestId: { type: string }
+    CsrfToken:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{43}$
+      description: CSRF verification token, bound to the opaque session cookie. This is not the cookie value.
+    SessionPublicId:
+      type: string
+      pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
+    StudentUser:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - email
+        - employeeId
+        - department
+        - profileImage
+        - createdAt
+        - role
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+        employeeId:
+          type: string
+        department:
+          type: string
+        profileImage:
+          type:
+            - string
+            - "null"
+        createdAt:
+          type: string
+        role:
+          type: string
+          const: student
+        class:
+          type: string
+        section:
+          type: string
+      description: Legacy records can omit class/section. No storage identity, credential or session
+        evidence fields.
+    TeacherUser:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - email
+        - employeeId
+        - department
+        - profileImage
+        - createdAt
+        - role
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+        employeeId:
+          type: string
+        department:
+          type: string
+        profileImage:
+          type:
+            - string
+            - "null"
+        createdAt:
+          type: string
+        role:
+          type: string
+          const: teacher
+    PublicUser:
+      oneOf:
+        - $ref: "#/components/schemas/StudentUser"
+        - $ref: "#/components/schemas/TeacherUser"
+    RegistrationInput:
+      oneOf:
+        - type: object
+          additionalProperties: true
+          required:
+            - name
+            - email
+            - employeeId
+            - password
+            - role
+            - department
+            - class
+            - section
+          properties:
+            name:
+              type: string
+              pattern: ^\s*[a-zA-Z][a-zA-Z\s]{0,48}[a-zA-Z]\s*$
+              description: Trimmed length 2..50; ASCII letters and whitespace only. Raw leading/trailing
+                whitespace is accepted.
+            email:
+              type: string
+              pattern: ^\s*\S(?:[\s\S]{0,252}\S)?\s*$
+              description: Trimmed valid email, normalized with express-validator normalizeEmail; server/model
+                validation is authoritative.
+            employeeId:
+              type: string
+              pattern: ^\s*[a-zA-Z0-9]{3,20}\s*$
+              description: Trimmed alphanumeric institution/student identifier, length 3..20. Raw padding is
+                accepted.
+            password:
+              type: string
+              minLength: 6
+              pattern: ^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])
+              description: At least six characters with uppercase/lowercase ASCII letters and a digit; maximum 72
+                UTF-8 bytes (not expressible as JSON Schema maxLength). Never trimmed. Server
+                validator counts UTF-16/codepoint details independently.
+            role:
+              type: string
+              const: student
+            department:
+              type: string
+              pattern: ^\s*\S[\s\S]{0,48}\S\s*$
+              description: Trimmed length 2..50. Raw leading/trailing whitespace is accepted.
+            class:
+              type: string
+              pattern: ^\s*\S(?:[\s\S]{0,98}\S)?\s*$
+              description: Trimmed length 1..100; required for students and validated when supplied for teachers.
+                Raw padding is accepted.
+            section:
+              type: string
+              pattern: ^\s*\S(?:[\s\S]{0,48}\S)?\s*$
+              description: Trimmed length 1..50; required for students and validated when supplied for teachers.
+                Raw padding is accepted.
+        - type: object
+          additionalProperties: true
+          required:
+            - name
+            - email
+            - employeeId
+            - password
+            - role
+            - department
+          properties:
+            name:
+              type: string
+              pattern: ^\s*[a-zA-Z][a-zA-Z\s]{0,48}[a-zA-Z]\s*$
+              description: Trimmed length 2..50; ASCII letters and whitespace only. Raw leading/trailing
+                whitespace is accepted.
+            email:
+              type: string
+              pattern: ^\s*\S(?:[\s\S]{0,252}\S)?\s*$
+              description: Trimmed valid email, normalized with express-validator normalizeEmail; server/model
+                validation is authoritative.
+            employeeId:
+              type: string
+              pattern: ^\s*[a-zA-Z0-9]{3,20}\s*$
+              description: Trimmed alphanumeric institution/student identifier, length 3..20. Raw padding is
+                accepted.
+            password:
+              type: string
+              minLength: 6
+              pattern: ^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])
+              description: At least six characters with uppercase/lowercase ASCII letters and a digit; maximum 72
+                UTF-8 bytes (not expressible as JSON Schema maxLength). Never trimmed. Server
+                validator counts UTF-16/codepoint details independently.
+            role:
+              type: string
+              const: teacher
+            department:
+              type: string
+              pattern: ^\s*\S[\s\S]{0,48}\S\s*$
+              description: Trimmed length 2..50. Raw leading/trailing whitespace is accepted.
+            class:
+              type: string
+              pattern: ^\s*\S(?:[\s\S]{0,98}\S)?\s*$
+              description: Trimmed length 1..100; required for students and validated when supplied for teachers.
+                Raw padding is accepted.
+            section:
+              type: string
+              pattern: ^\s*\S(?:[\s\S]{0,48}\S)?\s*$
+              description: Trimmed length 1..50; required for students and validated when supplied for teachers.
+                Raw padding is accepted.
+      description: Raw request object; whitespace-aware patterns bound trimmed values. Unknown keys are
+        ignored. Valid teacher requests pass validation but return policy 403; public UI registration
+        remains student-only. String limits describe validator bounds; Unicode counting and UTF-8
+        password byte limits remain server-enforced.
+    LoginInput:
+      type: object
+      additionalProperties: true
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          pattern: ^\s*\S(?:[\s\S]{0,252}\S)?\s*$
+          description: Trimmed valid email, normalized with express-validator normalizeEmail; server/model
+            validation is authoritative.
+        password:
+          type: string
+          minLength: 1
+          description: Not trimmed; at most 72 UTF-8 bytes. Incorrect valid input returns generic 401.
+    CsrfResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required:
+            - csrfToken
+          properties:
+            csrfToken:
+              $ref: "#/components/schemas/CsrfToken"
+    ProfileResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required:
+            - user
+            - csrfToken
+          properties:
+            user:
+              $ref: "#/components/schemas/PublicUser"
+            csrfToken:
+              $ref: "#/components/schemas/CsrfToken"
+    RegistrationResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - message
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+          const: Registration successful
+        data:
+          type: object
+          additionalProperties: false
+          required:
+            - user
+            - csrfToken
+          properties:
+            user:
+              $ref: "#/components/schemas/StudentUser"
+            csrfToken:
+              $ref: "#/components/schemas/CsrfToken"
+    LoginResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - message
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+          const: Signed in successfully
+        data:
+          type: object
+          additionalProperties: false
+          required:
+            - user
+            - csrfToken
+          properties:
+            user:
+              $ref: "#/components/schemas/PublicUser"
+            csrfToken:
+              $ref: "#/components/schemas/CsrfToken"
+    LogoutResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - message
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+          const: Signed out
+        data:
+          type: object
+          additionalProperties: false
+          required:
+            - csrfToken
+          properties:
+            csrfToken:
+              type: "null"
+    LogoutAllResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - message
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+          const: All sessions signed out
+        data:
+          type: object
+          additionalProperties: false
+          required:
+            - csrfToken
+          properties:
+            csrfToken:
+              type: "null"
+    PublicSession:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - current
+        - createdAt
+        - lastSeenAt
+        - idleExpiresAt
+        - absoluteExpiresAt
+      properties:
+        id:
+          $ref: "#/components/schemas/SessionPublicId"
+        current:
+          type: boolean
+        createdAt:
+          type: string
+        lastSeenAt:
+          type: string
+        idleExpiresAt:
+          type: string
+        absoluteExpiresAt:
+          type: string
+    SessionPagination:
+      type: object
+      additionalProperties: false
+      required:
+        - current
+        - pages
+        - total
+      properties:
+        current:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        pages:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          minimum: 0
+    SessionListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required:
+            - sessions
+            - pagination
+          properties:
+            sessions:
+              type: array
+              items:
+                $ref: "#/components/schemas/PublicSession"
+            pagination:
+              $ref: "#/components/schemas/SessionPagination"
+    RevokeSessionResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required:
+                - currentSessionRevoked
+              properties:
+                currentSessionRevoked:
+                  type: boolean
+                  const: false
+            - type: object
+              additionalProperties: false
+              required:
+                - currentSessionRevoked
+                - csrfToken
+              properties:
+                currentSessionRevoked:
+                  type: boolean
+                  const: true
+                csrfToken:
+                  type: "null"
+    AuthBadRequest:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - success
+            - message
+          properties:
+            success:
+              type: boolean
+              const: false
+            message:
+              type: string
+              enum:
+                - Request body must be an object
+                - Invalid JSON body
+                - Account already exists
+                - Invalid session ID
+                - Invalid report filters
+        - type: object
+          additionalProperties: false
+          required:
+            - success
+            - message
+            - errors
+          properties:
+            success:
+              type: boolean
+              const: false
+            message:
+              type: string
+              const: Validation failed
+            errors:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                additionalProperties: false
+                required:
+                  - field
+                  - message
+                properties:
+                  field:
+                    type: string
+                  message:
+                    type: string
+    InvalidCredentials:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - message
+      properties:
+        success:
+          type: boolean
+          const: false
+        message:
+          type: string
+          enum:
+            - Invalid email or password
+    AuthAttemptLimited:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - message
+      properties:
+        success:
+          type: boolean
+          const: false
+        message:
+          type: string
+          enum:
+            - Too many sign-in attempts. Try again later
+    AuthUnavailable:
+      oneOf:
+        - $ref: "#/components/schemas/Unavailable"
+        - type: object
+          additionalProperties: false
+          required:
+            - success
+            - message
+          properties:
+            success:
+              type: boolean
+              const: false
+            message:
+              type: string
+              enum:
+                - Authentication service temporarily unavailable
+    SessionNotFound:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - message
+      properties:
+        success:
+          type: boolean
+          const: false
+        message:
+          type: string
+          enum:
+            - Session not found
+    TransactionUnavailable:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - success
+            - code
+            - message
+          properties:
+            success:
+              type: boolean
+              const: false
+            code:
+              type: string
+              const: TRANSACTION_BUSY
+            message:
+              type: string
+              const: Transaction is busy. Reload and review before retrying
+        - type: object
+          additionalProperties: false
+          required:
+            - success
+            - code
+            - message
+          properties:
+            success:
+              type: boolean
+              const: false
+            code:
+              type: string
+              const: TRANSACTION_UNCERTAIN
+            message:
+              type: string
+              const: Transaction outcome could not be confirmed in time. Check the result before retrying
+    TransactionTimeout:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - code
+        - message
+      properties:
+        success:
+          type: boolean
+          const: false
+        code:
+          type: string
+          const: TRANSACTION_TIMEOUT
+        message:
+          type: string
+          const: Transaction outcome could not be confirmed in time. Check the result before retrying
+    UnexpectedServerError:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - message
+        - requestId
+      properties:
+        success:
+          type: boolean
+          const: false
+        message:
+          type: string
+          const: Internal server error
+        requestId:
+          type: string
+    CorsForbidden:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - message
+      properties:
+        success:
+          type: boolean
+          const: false
+        message:
+          type: string
+          enum:
+            - Origin is not allowed
+    BootstrapForbidden:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - message
+      properties:
+        success:
+          type: boolean
+          const: false
+        message:
+          type: string
+          enum:
+            - Origin is not allowed
+            - Request origin is not trusted
+    CsrfForbidden:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - code
+        - message
+      properties:
+        success:
+          type: boolean
+          const: false
+        code:
+          type: string
+          const: CSRF_INVALID
+        message:
+          type: string
+          enum:
+            - Request origin is not trusted
+            - Session verification changed. Reload and review before retrying
+    TeacherRegistrationForbidden:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - message
+      properties:
+        success:
+          type: boolean
+          const: false
+        message:
+          type: string
+          enum:
+            - Teacher accounts are institution-managed. Contact your institution
