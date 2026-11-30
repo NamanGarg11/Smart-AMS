@@ -56,7 +56,7 @@ test('lecture list keeps full-scope weighted totals across pages and retries fai
   await expect(page.getByRole('region', { name: 'Completed roster attendance' })).toContainText('33%');
 });
 
-test('changing server sort resets pagination and live QR links use the actual session ID', async ({ page }) => {
+for (const sort of ['status', 'attendance']) test(`changing server sort to ${sort} resets pagination and live QR links use the actual session ID`, async ({ page }) => {
   await teacher(page);
   await page.route('**/api/lectures?*', route => {
     const query = new URL(route.request().url()).searchParams;
@@ -69,9 +69,11 @@ test('changing server sort resets pagination and live QR links use the actual se
   await page.goto('/teacher/lectures');
   await page.getByRole('button', { name: 'Next page' }).click();
   await expect(page.getByText('date page 2', { exact: true })).toBeVisible();
-  await page.getByLabel('Sort lectures').selectOption('status');
-  await expect(page.getByText('status page 1', { exact: true })).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Attendance (highest first)' })).toBeEnabled();
+  await page.getByLabel('Sort lectures').selectOption(sort);
+  await expect(page.getByText(`${sort} page 1`, { exact: true })).toBeVisible();
   await expect(page.getByText('Page 1 of 2 · 21 lectures')).toBeVisible();
+  if (sort === 'attendance') await expect(page.getByText('Present + late across each frozen roster. Unknown rosters appear last.')).toBeVisible();
   const popupEvent = page.waitForEvent('popup');
   await page.getByRole('link', { name: 'View QR' }).click();
   const popup = await popupEvent;
@@ -130,7 +132,7 @@ test('a shrinking result set clamps the current page without showing a false emp
   await expect(page.getByText('No lectures created yet')).toHaveCount(0);
 });
 
-test('a late page response cannot overwrite a newer server sort', async ({ page }) => {
+for (const sort of ['status', 'attendance']) test(`a late page response cannot overwrite a newer ${sort} sort`, async ({ page }) => {
   await teacher(page);
   let release: () => void = () => {};
   const pending = new Promise<void>(resolve => { release = resolve; });
@@ -148,11 +150,11 @@ test('a late page response cannot overwrite a newer server sort', async ({ page 
     await page.getByRole('button', { name: 'Next page' }).click();
     await expect.poll(() => waiting).toBe(true);
     const cancelled = page.waitForEvent('requestfailed', request => new URL(request.url()).searchParams.get('page') === '2');
-    await page.getByLabel('Sort lectures').selectOption('status');
-    await expect(page.getByText('status page 1', { exact: true })).toBeVisible();
+    await page.getByLabel('Sort lectures').selectOption(sort);
+    await expect(page.getByText(`${sort} page 1`, { exact: true })).toBeVisible();
     release(); await cancelled;
     await expect(page.getByText('date page 2', { exact: true })).toHaveCount(0);
-    await expect(page.getByText('status page 1', { exact: true })).toBeVisible();
+    await expect(page.getByText(`${sort} page 1`, { exact: true })).toBeVisible();
   } finally { release(); }
 });
 

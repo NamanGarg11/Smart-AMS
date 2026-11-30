@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, test } from 'node:test';
+import mongoose from 'mongoose';
 import { Attendance, QRSession } from '../src/models/index.js';
 import { fixtures } from './helpers/fixture.js';
 
@@ -76,9 +77,75 @@ describe('teacher lecture listing and dashboard counts', { concurrency: false },
     assert.ok(pages.some(row => row._id === completed.id));
   });
 
+  test('attendance sort ranks the full filtered collection before pagination and keeps unknown rosters last', async () => {
+    const frozen = { status: 'completed', rosterFrozenAt: new Date(), roster: roster() };
+    const unknown = await f.lecture({ status: 'completed', date: new Date('2026-12-10') });
+    const zero = await f.lecture({ ...frozen, date: new Date('2026-12-09') });
+    await record(zero, f.student, 'absent');
+    const empty = await f.lecture({ ...frozen, roster: [], date: new Date('2026-12-08') });
+    const half = await f.lecture({ ...frozen, date: new Date('2026-12-07') });
+    const corrected = await record(half, f.student, 'present');
+    await Attendance.updateOne({ _id: corrected._id }, { status: 'absent', markedBy: 'TEACHER' });
+    await record(half, f.otherStudent, 'late');
+    await record(half, f.foreignStudent, 'present');
+    const live = await session(half);
+    const full = await f.lecture({ ...frozen, date: new Date('2026-12-01') });
+    await record(full, f.student, 'present');
+    await record(full, f.otherStudent, 'late');
+    for (const changes of [{ teacherId: f.otherTeacher._id }, { deletedAt: new Date() },
+      { class: 'Other' }, { status: 'active' }]) {
+      const excluded = await f.lecture({ ...frozen, ...changes });
+      await record(excluded, f.student, 'present');
+      await record(excluded, f.otherStudent, 'present');
+    }
+    const rows = [];
+    for (const page of [1, 2, 3]) {
+      const response = await f.request(`/api/lectures?sortBy=attendance&status=completed&class=BSc&limit=2&page=${page}`);
+      assert.equal(response.status, 200);
+      assert.deepEqual(response.body.data.pagination, { current: page, pages: 3, total: 5 });
+      assert.deepEqual(response.body.data.summary, { totalLectures: 5, activeSessions: 1 });
+      rows.push(...response.body.data.lectures);
+    }
+    assert.deepEqual(rows.map(row => row._id), [full.id, half.id, zero.id, empty.id, unknown.id]);
+    assert.deepEqual(rows.map(row => row.attendancePercentage), [100, 50, 0, 0, null]);
+    assert.equal(rows[1].activeQrSessionId, live.sessionId);
+    assert.equal(rows[1].presentStudents, 0);
+    assert.equal(rows[1].lateStudents, 1);
+    assert.ok(rows.every(row => !('roster' in row)));
+    const serialized = JSON.stringify(rows);
+    for (const user of [f.student, f.otherStudent, f.foreignStudent]) {
+      assert.equal(serialized.includes(user.id), false);
+      assert.equal(serialized.includes(user.email), false);
+    }
+    const beyond = await f.request('/api/lectures?sortBy=attendance&status=completed&class=BSc&limit=2&page=4');
+    assert.deepEqual(beyond.body.data.lectures, []);
+  });
+
+  test('attendance sort uses half-up displayed percentages then descending date, start time and ID ties', async () => {
+    const frozen = { status: 'completed', rosterFrozenAt: new Date() };
+    const eligible = size => [...roster(), ...Array.from({ length: size - 2 }, () => ({ studentId: new mongoose.Types.ObjectId() }))];
+    // 2/15 rounds to 13; 1/8 is exactly 12.5 and must also display/sort as 13.
+    const exact = await f.lecture({ ...frozen, roster: eligible(15) });
+    await record(exact, f.student, 'present');
+    await record(exact, f.otherStudent, 'late');
+    // A legacy incomplete roster row still occupies a denominator slot in the DTO.
+    const tied = await f.lecture({ ...frozen, roster: [...eligible(7), {}] });
+    const laterTime = await f.lecture({ ...frozen, roster: eligible(8), startTime: '09:30' });
+    const laterDay = await f.lecture({ ...frozen, roster: eligible(8), date: new Date('2026-11-29') });
+    for (const lecture of [tied, laterTime, laterDay]) await record(lecture, f.student, 'present');
+    const ids = [];
+    for (const page of [1, 2, 3, 4]) {
+      const response = await f.request(`/api/lectures?sortBy=attendance&limit=1&page=${page}`);
+      assert.equal(response.status, 200);
+      assert.equal(response.body.data.lectures[0].attendancePercentage, 13);
+      ids.push(response.body.data.lectures[0]._id);
+    }
+    assert.deepEqual(ids, [laterDay.id, laterTime.id, tied.id, exact.id]);
+  });
+
   test('bounded pagination and allowlisted scalar filters reject malformed or unsupported values', async () => {
     for (const query of ['page=0', 'page=1.5', 'limit=101', 'limit=0', 'page=100001', 'limit=2&limit=3',
-      'status=not-a-status', 'status[$ne]=completed', 'class=A&class=B', 'sortBy=$where', 'sortBy=attendance']) {
+      'status=not-a-status', 'status[$ne]=completed', 'class=A&class=B', 'sortBy=$where', 'sortBy=attendance&sortBy=date', 'sortBy[order]=attendance']) {
       assert.equal((await f.request(`/api/lectures?${query}`)).status, 400, query);
     }
     const empty = await f.request('/api/lectures');

@@ -22,7 +22,7 @@ export default function TeacherLecturesPage() {
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
   const [processingLectureId, setProcessingLectureId] = useState<string | null>(null);
-  const [sortBy, setSortBy] = useState<'date' | 'status'>('date');
+  const [sortBy, setSortBy] = useState<'date' | 'status' | 'attendance'>('date');
   const [page, setPage] = useState(1);
   const [attempt, setAttempt] = useState(0);
   const starting = useRef<AbortController | null>(null);
@@ -106,12 +106,13 @@ export default function TeacherLecturesPage() {
           <div className="p-6 border-b border-gray-700 flex flex-wrap gap-3 justify-between items-center">
             <h2 className="text-lg font-semibold">All Lectures ({summary?.totalLectures ?? '…'})</h2>
             <label htmlFor="lecture-sort" className="sr-only">Sort lectures</label>
-            <select id="lecture-sort" value={sortBy} onChange={event => { setSortBy(event.target.value as 'date' | 'status'); setPage(1); }}
+            <select id="lecture-sort" value={sortBy} onChange={event => { setSortBy(event.target.value as 'date' | 'status' | 'attendance'); setPage(1); }}
               className="min-h-11 bg-gray-800 border border-gray-500 rounded-lg px-3 py-2 text-sm text-gray-100 focus-visible:outline-2 focus-visible:outline-purple-300">
               <option value="date">Sort by Date</option><option value="status">Sort by Status</option>
-              <option value="attendance" disabled>Attendance sort unavailable</option>
+              <option value="attendance">Attendance (highest first)</option>
             </select>
           </div>
+          {sortBy === 'attendance' && <p className="px-6 py-3 text-sm text-gray-300">Present + late across each frozen roster. Unknown rosters appear last.</p>}
           {isLoading ? <p role="status" className="text-center py-12 text-gray-300">Loading lectures…</p> : error ? null : lectures.length === 0 ? (
             <div className="text-center p-12"><BookOpen className="w-8 h-8 mx-auto mb-4 text-purple-300" />
               <h3 className="font-medium mb-3">No lectures created yet</h3><Link href="/teacher/create-lecture" className="text-purple-300 underline">Create First Lecture</Link>

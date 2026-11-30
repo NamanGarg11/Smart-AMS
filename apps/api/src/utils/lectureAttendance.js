@@ -1,9 +1,36 @@
-import { Attendance, QRSession } from '../models/index.js';
+import { Attendance, Lecture, QRSession } from '../models/index.js';
 
 export const liveQrFilter = (now = new Date()) => ({
   isActive: true, startTime: { $lte: now }, endTime: { $gt: now },
   $or: [{ protocol: 'hmac-v1' }, { protocol: { $ne: 'hmac-v1' }, startTime: { $gt: new Date(now.getTime() - 60000) } }],
 });
+
+// Rank the entire filtered collection in Mongo; only hydrate the bounded page.
+export async function attendanceSortedLectures(filter, page, limit) {
+  const ids = await Lecture.aggregate([
+    { $match: filter },
+    { $project: { date: 1, startTime: 1, rosterFrozenAt: 1, total: { $size: { $ifNull: ['$roster', []] } },
+      eligible: { $ifNull: ['$roster.studentId', []] } } },
+    { $lookup: { from: 'attendances', let: { lecture: '$_id', eligible: '$eligible' }, pipeline: [
+      { $match: { status: { $in: ['present', 'late'] }, $expr: { $and: [
+        { $eq: ['$lectureId', '$$lecture'] }, { $in: ['$studentId', '$$eligible'] },
+      ] } } },
+      { $count: 'count' },
+    ], as: 'attended' } },
+    { $set: { percentage: { $cond: [{ $ifNull: ['$rosterFrozenAt', false] },
+      { $cond: [{ $gt: ['$total', 0] },
+        // Match the DTO's Math.round for nonnegative percentages, including .5 ties.
+        { $floor: { $add: [{ $multiply: [{ $divide: [
+          { $ifNull: [{ $arrayElemAt: ['$attended.count', 0] }, 0] }, '$total',
+        ] }, 100] }, 0.5] } }, 0] }, null] } } },
+    { $sort: { percentage: -1, date: -1, startTime: -1, _id: -1 } },
+    { $skip: (page - 1) * limit }, { $limit: limit }, { $project: { _id: 1 } },
+  ]);
+  // These reads are not a snapshot; concurrent corrections/deletions can change a page.
+  const lectures = await Lecture.find({ ...filter, _id: { $in: ids.map(row => row._id) } });
+  const byId = new Map(lectures.map(lecture => [lecture.id, lecture]));
+  return ids.map(row => byId.get(row._id.toString())).filter(Boolean);
+}
 
 // Keep the legacy present-only field while exposing roster-backed attended counts.
 export async function withAttendanceCounts(lectures) {

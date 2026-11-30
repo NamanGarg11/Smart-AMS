@@ -2,7 +2,7 @@ import { lectureValidationErrors, validLectureTimeRange } from '../middleware/va
 import { Lecture, User, QRSession } from '../models/index.js';
 import { startSession, isEligibleStudent } from '../utils/sessionLifecycle.js';
 import { displaySession } from '../utils/qrGenerator.js';
-import { withAttendanceCounts, liveQrFilter } from '../utils/lectureAttendance.js';
+import { withAttendanceCounts, liveQrFilter, attendanceSortedLectures } from '../utils/lectureAttendance.js';
 import { reportOptions } from '../utils/reportQueries.js';
 import { sendTransactionFailure } from '../utils/transactions.js';
 import { logFailure, sendServerFailure } from '../utils/errors.js';
@@ -88,7 +88,7 @@ export const getTeacherLectures = async (req, res) => {
     const { page, limit, class: filterClass } = reportOptions(req.query);
     const { status, sortBy = 'date' } = req.query;
     if ((status !== undefined && (typeof status !== 'string' || !['scheduled', 'active', 'completed', 'cancelled'].includes(status))) ||
-        typeof sortBy !== 'string' || !['date', 'status'].includes(sortBy)) {
+        typeof sortBy !== 'string' || !['date', 'status', 'attendance'].includes(sortBy)) {
       throw Object.assign(new Error('Invalid lecture filters'), { status: 400 });
     }
 
@@ -98,7 +98,7 @@ export const getTeacherLectures = async (req, res) => {
     if (filterClass) filter.class = filterClass;
 
     const [lectures, total, active] = await Promise.all([
-      Lecture.find(filter).sort(sortBy === 'status' ? { status: 1, date: -1, startTime: -1, _id: -1 } : { date: -1, startTime: -1, _id: -1 })
+      sortBy === 'attendance' ? attendanceSortedLectures(filter, page, limit) : Lecture.find(filter).sort(sortBy === 'status' ? { status: 1, date: -1, startTime: -1, _id: -1 } : { date: -1, startTime: -1, _id: -1 })
         .limit(limit).skip((page - 1) * limit),
       Lecture.countDocuments(filter),
       QRSession.aggregate([
