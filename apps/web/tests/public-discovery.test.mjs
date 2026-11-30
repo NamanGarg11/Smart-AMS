@@ -30,3 +30,22 @@ test('discovery only lists public pages and never infers a host', async () => {
   assert.equal(serialized.includes('<'), false);
   assert.deepEqual(JSON.parse(serialized), payload);
 });
+
+test('only a configured public origin adds the static social image', async () => {
+  const { publicMetadata } = await import('../src/lib/public-discovery.ts');
+  const origin = 'https://attendance.example.edu';
+  const image = {
+    url: origin + '/social-preview', width: 1200, height: 630,
+    alt: 'Smart Attendance: rotating QR attendance, teacher reports and attendance forecasts for teachers and students.',
+  };
+  for (const path of ['/', '/about']) {
+    const configured = publicMetadata(path, 'Smart Attendance', 'Lecture attendance', origin);
+    assert.deepEqual(configured.openGraph.images, [image]);
+    assert.deepEqual(configured.twitter.images, [image]);
+    assert.equal(configured.twitter.card, 'summary_large_image');
+    const unset = publicMetadata(path, 'Smart Attendance', 'Lecture attendance', undefined);
+    assert.equal(unset.openGraph.images, undefined);
+    assert.equal(unset.twitter.images, undefined);
+    assert.equal(unset.twitter.card, 'summary');
+  }
+});

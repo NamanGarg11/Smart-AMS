@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { writeFile } from 'node:fs/promises';
 
 // These checks catch hidden server content, unsupported claims, broken navigation,
 // discovery of private routes, and accidental request-host metadata fallback.
@@ -71,10 +72,20 @@ test('public metadata and discovery use only the configured origin', async ({ pa
     await expect(page).toHaveTitle(/Smart Attendance/);
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /attendance/i);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index, follow');
-    if (origin) await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', origin + path);
+    if (origin) {
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', origin + path);
+      await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', origin + '/social-preview');
+      await expect(page.locator('meta[property="og:image:width"]')).toHaveAttribute('content', '1200');
+      await expect(page.locator('meta[property="og:image:height"]')).toHaveAttribute('content', '630');
+      await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute('content', /Smart Attendance: rotating QR attendance/);
+      await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute('content', origin + '/social-preview');
+      await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
+    }
     else {
       await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
       await expect(page.locator('meta[property="og:url"]')).toHaveCount(0);
+      await expect(page.locator('meta[property^="og:image"], meta[name^="twitter:image"]')).toHaveCount(0);
+      await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary');
     }
   }
   const sitemap = await request.get('/sitemap.xml');
@@ -100,10 +111,34 @@ test('auth, account, student, teacher and API responses opt out of indexing', as
     expect(response?.headers()['cache-control'], path).toContain('no-store');
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
     await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+    await expect(page.locator('meta[property^="og:image"], meta[name^="twitter:image"]')).toHaveCount(0);
   }
   const api = await request.get('/api/auth/profile');
   expect(api.headers()['x-robots-tag']).toBe('noindex, nofollow');
   await context.close();
+});
+
+test('the public social preview is a fixed PNG independent of request input', async ({ request }) => {
+  const response = await request.get('/social-preview', { maxRedirects: 0 });
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-type']).toBe('image/png');
+  expect(response.headers()['x-robots-tag']).toBe('noindex, nofollow');
+  if (process.env.PLAYWRIGHT_SERVER_MODE === 'production') {
+    expect(response.headers()['cache-control']).toContain('max-age=86400');
+    expect(response.headers()['cache-control']).not.toContain('immutable');
+  }
+  const png = await response.body();
+  expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+  expect(png.subarray(12, 16).toString()).toBe('IHDR');
+  expect(png.readUInt32BE(16)).toBe(1200);
+  expect(png.readUInt32BE(20)).toBe(630);
+  const changed = await request.get('/social-preview?name=Private%20Student&token=synthetic-token', {
+    maxRedirects: 0,
+    headers: { host: 'other.example.edu', 'x-forwarded-host': 'private.example.edu', 'x-forwarded-proto': 'http' },
+  });
+  expect(changed.status()).toBe(200);
+  expect(await changed.body()).toEqual(png);
+  if (process.env.PUBLIC_QA_ARTIFACTS === 'true') await writeFile('/tmp/smart-ams-social-preview.png', png);
 });
 
 test('mobile anchor selection leaves its heading unoccluded with and without JavaScript', async ({ browser }) => {
