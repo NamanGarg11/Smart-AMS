@@ -2,9 +2,11 @@ import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { identityDayExpression, LECTURE_IDENTITY_INDEX, LECTURE_IDENTITY_KEY } from '../src/utils/lectureIdentity.js';
 import { auditDatabase } from './audit-data.js';
 
-export async function migrateIndexes(db, { apply = false } = {}) {
+export async function migrateIndexes(db, { apply = false, batchSize = 200 } = {}) {
+  if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 1000) throw new Error('Invalid migration batch size');
   const audit = await auditDatabase(db);
   const [duplicate] = await db.collection('qrsessions').aggregate([
     { $match: { isActive: true } }, { $group: { _id: '$lectureId', count: { $sum: 1 } } },
@@ -21,10 +23,22 @@ export async function migrateIndexes(db, { apply = false } = {}) {
     duplicateUsers[field] = row?.count || 0;
   }
   const blocked = !audit.topology.supportsTransactions || Boolean(duplicate?.count || sessionDuplicate?.count || Object.values(duplicateUsers).some(Boolean) ||
-    Object.entries(audit.findings).some(([key, value]) => key !== 'lecturePresentCounterMismatches' && value > 0));
+    Object.entries(audit.findings).some(([key, value]) => !['lecturePresentCounterMismatches', 'missingLectureIdentityDays'].includes(key) && value > 0));
   const result = { applied: false, blocked, duplicateActiveQrLectureGroups: duplicate?.count || 0,
     duplicateSessionIdGroups: sessionDuplicate?.count || 0, duplicateUsers, audit };
   if (!apply || blocked) return result;
+  // Pause ALL writers for the complete audit/backfill/index window. Missing days alone are repairable.
+  // Only missing values are filled; malformed/stale values require reviewed source-data correction.
+  // Bounded _id batches are resumable: reruns skip previously filled rows. No rows are merged/deleted.
+  for (;;) {
+    const rows = await db.collection('lectures').find({ identityDay: { $exists: false } }, { projection: { _id: 1 } })
+      .sort({ _id: 1 }).limit(batchSize).toArray();
+    if (!rows.length) break;
+    await db.collection('lectures').updateMany({ _id: { $in: rows.map(row => row._id) }, identityDay: { $exists: false } },
+      [{ $set: { identityDay: identityDayExpression } }]);
+  }
+  await db.collection('lectures').createIndex(LECTURE_IDENTITY_KEY,
+    { name: LECTURE_IDENTITY_INDEX, unique: true, collation: { locale: 'simple' } });
   await db.collection('users').createIndex({ email: 1 }, { unique: true });
   await db.collection('users').createIndex({ employeeId: 1 }, { unique: true });
   // Requires a write-paused migration window: audit and index creation are not one snapshot.

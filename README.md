@@ -50,7 +50,7 @@ The [API response budget](docs/verification/M1-REQUEST-BUDGET.md) defaults to ei
 
 [Request error reporting](docs/verification/M1-ERROR-REDACTION.md) uses fixed event labels, generated request IDs and numeric driver codes rather than raw exception messages/objects. Unexpected lecture failures return generic messages; the `X-Request-ID` response header identifies the corresponding log entry. External ingress/provider logging still needs deployment review.
 
-[API request validation](docs/verification/M1-VALIDATION.md) enforces lecture field allowlists, scalar identity inputs, strict identifiers/calendar dates/times and valid merged timing updates. JSON and URL-encoded bodies are capped at 64 KiB; oversized requests return 413. Duplicate lecture checks use the Asia/Kolkata reporting day and remain a pre-check without atomic uniqueness.
+[API request validation](docs/verification/M1-VALIDATION.md) enforces lecture field allowlists, scalar identity inputs, strict identifiers/calendar dates/times and valid merged timing updates. JSON and URL-encoded bodies are capped at 64 KiB; oversized requests return 413. The subsequent [atomic lecture identity slice](docs/verification/ATOMIC-LECTURES.md) enforces duplicate uniqueness through a full database index after the required write-paused audit/backfill/index migration; its day preserves the existing fixed UTC+05:30 interpretation. The migration remains unapplied to a real database.
 
 From `apps/api`:
 
@@ -83,6 +83,8 @@ These checks do not establish support for 1,000 users, full feature parity, live
 ## Database preflight and rollback
 
 Index creation is now explicit: pause writes, run backend `npm run migrate:indexes` for a read-only preview, resolve findings, then use `npm run migrate:indexes -- --apply` for the reviewed index changes. This includes existing account uniqueness as well as attendance/session invariants. Do not start a fresh application database without this migration. Run `npm run reconcile:sessions` in bounded batches for expiry recovery before auditing stale active sessions. See [the QR implementation evidence](docs/verification/M1-QR.md) for migration order and remaining limitations. No live migration has been performed.
+
+The [atomic lecture identity slice](docs/verification/ATOMIC-LECTURES.md) adds a full unique index over teacher, trimmed case-sensitive lecture number/class/section and the stored date's India day. Before rollout, keep all writers paused, run the read-only audit/migration preview, resolve duplicate/invalid identity findings, then explicitly apply the bounded canonical-day backfill and index migration. Require `indexes.lectureIdentityUnique=true` and a clean follow-up audit before resuming writers. Deleted lectures retain their reservation. No real-data migration or deployment has been performed.
 
 From the backend directory, run `npm run audit:data` against an explicitly chosen `MONGODB_URI` using a read-only database identity (or the local `.env`). It prints aggregate counts and capability booleans, never row IDs, names, emails, tokens or the URI. It uses the native driver without loading models or creating indexes. Exit 0 means no findings with the required unique index and transaction-capable topology; 2 means findings or missing prerequisites; 1 means the audit could not complete. See the [audit/rollback runbook and evidence](docs/verification/M1-SCANS.md).
 

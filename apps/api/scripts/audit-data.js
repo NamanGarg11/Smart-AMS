@@ -1,7 +1,46 @@
 import mongoose from 'mongoose';
+import { identityDayExpression, LECTURE_IDENTITY_INDEX, hasIdentityFields, compatibleIdentityIndex } from '../src/utils/lectureIdentity.js';
 import dotenv from 'dotenv';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+// All identity grouping stays in MongoDB; output contains counts and booleans only.
+async function auditLectureIdentities(db) {
+  const textFields = ['lectureNumber', 'class', 'section'];
+  const validText = field => ({ $cond: [{ $eq: [{ $type: '$' + field }, 'string'] },
+    { $and: [{ $ne: [{ $trim: { input: '$' + field } }, ''] },
+      { $eq: ['$' + field, { $trim: { input: '$' + field } }] }] }, false] });
+  const [row] = await db.collection('lectures').aggregate([
+    { $set: { derivedDay: identityDayExpression } },
+    { $set: { validIdentity: { $and: [{ $eq: [{ $type: '$teacherId' }, 'objectId'] },
+      { $ne: ['$derivedDay', null] }, ...textFields.map(validText)] } } },
+    { $facet: {
+      invalid: [{ $match: { validIdentity: false } }, { $count: 'count' }],
+      missing: [{ $match: { identityDay: { $exists: false } } }, { $count: 'count' }],
+      invalidDay: [{ $match: { identityDay: { $exists: true }, derivedDay: { $ne: null },
+        $expr: { $ne: ['$identityDay', '$derivedDay'] } } }, { $count: 'count' }],
+      duplicates: [{ $match: { validIdentity: true } },
+        { $group: { _id: { teacherId: '$teacherId', lectureNumber: '$lectureNumber', class: '$class', section: '$section', day: '$derivedDay' }, rows: { $sum: 1 } } },
+        { $match: { rows: { $gt: 1 } } },
+        { $group: { _id: null, groups: { $sum: 1 }, extraRows: { $sum: { $subtract: ['$rows', 1] } } } }],
+    } },
+  ], { collation: { locale: 'simple' } }).toArray();
+  let indexes;
+  try { indexes = await db.collection('lectures').listIndexes().toArray(); }
+  catch (error) { if (error.code !== 26) throw error; indexes = []; }
+  return {
+    unique: indexes.some(compatibleIdentityIndex),
+    findings: {
+      duplicateLectureIdentityGroups: row.duplicates[0]?.groups || 0,
+      duplicateLectureIdentityExtraRows: row.duplicates[0]?.extraRows || 0,
+      invalidLectureIdentities: row.invalid[0]?.count || 0,
+      missingLectureIdentityDays: row.missing[0]?.count || 0,
+      invalidLectureIdentityDays: row.invalidDay[0]?.count || 0,
+      lectureIdentityIndexConflicts: indexes.filter(index =>
+        (index.name === LECTURE_IDENTITY_INDEX || hasIdentityFields(index.key)) && !compatibleIdentityIndex(index)).length,
+    },
+  };
+}
 
 // Native driver only: importing Mongoose models here could create indexes on live data.
 export async function auditDatabase(db, { now = new Date() } = {}) {
@@ -30,12 +69,15 @@ export async function auditDatabase(db, { now = new Date() } = {}) {
     supportsTransactions: Boolean(hello.logicalSessionTimeoutMinutes != null &&
       ((hello.setName && hello.maxWireVersion >= 7) || (hello.msg === 'isdbgrid' && hello.maxWireVersion >= 8))),
   };
+  const lectureIdentities = await auditLectureIdentities(db);
   const indexes = {
+    lectureIdentityUnique: lectureIdentities.unique,
     attendanceStudentLectureUnique: attendanceIndexes.some(index => index.unique === true &&
       index.key.studentId === 1 && index.key.lectureId === 1 && Object.keys(index.key).length === 2 &&
       !index.sparse && !index.partialFilterExpression),
   };
   const findings = {
+    ...lectureIdentities.findings,
     duplicateAttendanceGroups: duplicateAttendance[0]?.groups || 0,
     duplicateAttendanceExtraRows: duplicateAttendance[0]?.extraRows || 0,
     duplicateLiveQrLectureGroups: await count('qrsessions', [
@@ -70,7 +112,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     await client.connect();
     const result = await auditDatabase(client.db());
     console.log(JSON.stringify(result, null, 2));
-    if (result.hasFindings || !result.topology.supportsTransactions || !result.indexes.attendanceStudentLectureUnique) process.exitCode = 2;
+    if (result.hasFindings || !result.topology.supportsTransactions || !result.indexes.attendanceStudentLectureUnique || !result.indexes.lectureIdentityUnique) process.exitCode = 2;
   } catch (error) {
     // Never print connection URIs, credentials, documents or driver error messages.
     console.error(JSON.stringify({ error: 'Database audit failed', code: String(error.code || error.name) }));

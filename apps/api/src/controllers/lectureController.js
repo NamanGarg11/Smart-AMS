@@ -1,3 +1,4 @@
+import { lectureIdentityDay, isLectureIdentityDuplicate } from '../utils/lectureIdentity.js';
 import { lectureValidationErrors, validLectureTimeRange } from '../middleware/validation.js';
 import { Lecture, User, QRSession } from '../models/index.js';
 import { startSession, isEligibleStudent } from '../utils/sessionLifecycle.js';
@@ -7,6 +8,9 @@ import { reportOptions } from '../utils/reportQueries.js';
 import { studentLectureQuery } from '../utils/studentLectureQuery.js';
 import { sendTransactionFailure } from '../utils/transactions.js';
 import { logFailure, sendServerFailure } from '../utils/errors.js';
+
+const duplicateLecture = res => res.status(400).json({ success: false,
+  message: 'Lecture with this number already exists for this class and date' });
 
 // @desc    Create new lecture
 // @route   POST /api/lectures
@@ -40,7 +44,7 @@ export const createLecture = async (req, res) => {
       class: lectureClass,
       section,
       date: { $gte: new Date(start), $lt: new Date(end) }
-    });
+    }, null, { collation: { locale: 'simple' } });
 
     if (existingLecture) {
       return res.status(400).json({
@@ -74,6 +78,7 @@ export const createLecture = async (req, res) => {
     });
 
   } catch (error) {
+    if (isLectureIdentityDuplicate(error)) return duplicateLecture(res);
     sendServerFailure(req, res, 'Create lecture failed', error, 'Error creating lecture');
   }
 };
@@ -241,9 +246,10 @@ export const updateLecture = async (req, res) => {
     }
     const updatedLecture = await Lecture.findOneAndUpdate(
       { _id: lecture._id, teacherId: req.user._id, deletedAt: null, status: { $nin: ['active', 'completed'] },
-        startTime: lecture.startTime, endTime: lecture.endTime },
-      { $set: req.body },
-      { new: true, runValidators: true }
+        startTime: lecture.startTime, endTime: lecture.endTime, date: lecture.date,
+        lectureNumber: lecture.lectureNumber, class: lecture.class, section: lecture.section },
+      { $set: { ...req.body, identityDay: lectureIdentityDay(req.body.date ?? lecture.date) } },
+      { new: true, runValidators: true, collation: { locale: 'simple' } }
     );
     if (!updatedLecture) {
       return res.status(409).json({ success: false, message: 'Lecture changed; reload before updating' });
@@ -256,6 +262,7 @@ export const updateLecture = async (req, res) => {
     });
 
   } catch (error) {
+    if (isLectureIdentityDuplicate(error)) return duplicateLecture(res);
     sendServerFailure(req, res, 'Update lecture failed', error, 'Error updating lecture');
   }
 };

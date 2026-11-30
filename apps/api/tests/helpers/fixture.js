@@ -20,6 +20,7 @@ export function fixtures({ overrides = false, failpoints = false } = {}) {
     await connectDB(state.replica.getUri() + '&monitorCommands=true');
     await mongoose.connection.db.createCollection('attendanceaudits');
     await Attendance.createIndexes();
+    await Lecture.createIndexes();
     await QRSession.collection.createIndex({ sessionId: 1 }, { unique: true });
     await QRSession.collection.createIndex({ lectureId: 1 }, { name: 'qr_one_active_lecture', unique: true, partialFilterExpression: { isActive: true } });
     const base = { department: 'Science', password: 'synthetic-password' };
@@ -56,7 +57,8 @@ export function fixtures({ overrides = false, failpoints = false } = {}) {
   state.request = async (path, { user = state.teacher, method = 'GET', body } = {}) => {
     return state.clients.get(user.id).request(path, { method, body });
   };
-  state.lecture = (changes = {}) => Lecture.create({ lectureNumber: '1', lectureName: 'Physics', subject: 'Physics',
+  let lectureSequence = 0;
+  state.lecture = (changes = {}) => Lecture.create({ lectureNumber: String(++lectureSequence), lectureName: 'Physics', subject: 'Physics',
     class: 'BSc', section: 'A', department: 'Science', teacherId: state.teacher._id, teacherName: state.teacher.name,
     date: new Date('2026-11-28T00:00:00Z'), startTime: '09:00', endTime: '10:00', ...changes });
   return state;

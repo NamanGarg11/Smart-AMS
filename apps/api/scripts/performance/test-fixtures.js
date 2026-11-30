@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createOwnedDatabase, seedFixtures, reconcile } from './fixtures.js';
 import { baselineVolume, assertBaselineSpace } from './volume.js';
 import { seedVolumeFixtures } from './fixtures.js';
+import { auditDatabase } from '../audit-data.js';
 import { User, Lecture, Attendance } from '../../src/models/index.js';
 
 let owned, interrupted = false;
@@ -62,6 +63,13 @@ try {
     const sample = await owned.db.collection(Model.collection.name).findOne({});
     await assert.doesNotReject(() => Model.hydrate(sample).validate());
   }
+  const audit = await auditDatabase(owned.db);
+  assert.equal(audit.indexes.lectureIdentityUnique, true);
+  for (const key of ['duplicateLectureIdentityGroups', 'invalidLectureIdentities', 'missingLectureIdentityDays', 'invalidLectureIdentityDays'])
+    assert.equal(audit.findings[key], 0, key);
+  const rawLecture = await owned.db.collection('lectures').findOne({});
+  const { _id: lectureId, ...copy } = rawLecture;
+  await assert.rejects(() => owned.db.collection('lectures').insertOne(copy), error => error.code === 11000);
   const history = await owned.db.collection('attendances').findOne({});
   await assert.rejects(() => owned.db.collection('attendances').insertOne({ ...history, _id: undefined }), error => error.code === 11000);
   console.log('Owned/default/miniature-volume/count/space/full-reference/unique checks passed');

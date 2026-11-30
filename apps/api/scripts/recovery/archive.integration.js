@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, writeFile, stat, access } from 'node:fs/promises';
 import mongoose from 'mongoose';
-import { createOwnedDatabase } from '../performance/fixtures.js';
+import { createOwnedDatabase, seedFixtures } from '../performance/fixtures.js';
 import { snapshotOwned, restoreOwned, verifyOwned, encode } from './archive.js';
 const { Int32, Long, Double, Decimal128, Binary, UUID, ObjectId } = mongoose.mongo.BSON;
 
@@ -16,6 +16,9 @@ test('owned native recovery preserves types, all content/indexes and refuses uns
     await assert.rejects(snapshotOwned(target), /TTL-disabled/);
     await target.close();
     target = await createOwnedDatabase({ recovery: true });
+    const fixture = await seedFixtures(source, { classes: 1, students: 2 });
+    const originalLecture = await source.db.collection('lectures').findOne({ _id: fixture.groups[0].lecture._id });
+    assert.match(originalLecture.identityDay, /^\d{4}-\d{2}-\d{2}$/);
     const collection = source.db.collection('recoverytypes');
     await collection.insertOne({ _id: new ObjectId(), int: new Int32(7), long: Long.fromString('9007199254740993'),
       double: new Double(2), negativeZero: new Double(-0), nan: new Double(NaN), date: new Date(1700000000123),
@@ -27,6 +30,12 @@ test('owned native recovery preserves types, all content/indexes and refuses uns
     archive = await snapshotOwned(source);
     assert.equal((await stat(archive.directory)).mode & 0o777, 0o700);
     const manifest = JSON.parse(await readFile(archive.directory + '/manifest.json', 'utf8'));
+    const identityIndex = manifest.collections.find(entry => entry.name === 'lectures').indexes
+      .find(index => index.name === 'lecture_identity_unique');
+    assert.equal(identityIndex.unique, true);
+    assert.deepEqual(mongoose.mongo.BSON.EJSON.deserialize(identityIndex.key),
+      { teacherId: 1, lectureNumber: 1, class: 1, section: 1, identityDay: 1 });
+    assert.equal(identityIndex.partialFilterExpression, undefined);
     for (const entry of manifest.collections) assert.equal((await stat(archive.directory + '/' + entry.file)).mode & 0o777, 0o600);
     await assert.rejects(restoreOwned(archive, source), /different/);
     await assert.rejects(restoreOwned(archive, { ...target }), /own/);
@@ -48,6 +57,9 @@ test('owned native recovery preserves types, all content/indexes and refuses uns
     await writeFile(path, original);
     await restoreOwned(archive, target);
     assert.equal((await verifyOwned(archive, target)).verified, true);
+    assert.equal(encode(await target.db.collection('lectures').findOne({ _id: originalLecture._id })), encode(originalLecture));
+    const { _id: originalId, ...duplicateLecture } = originalLecture;
+    await assert.rejects(target.db.collection('lectures').insertOne(duplicateLecture), error => error.code === 11000);
     const read = db => db.collection('recoverytypes').findOne({}, { promoteValues: false, promoteLongs: false, bsonRegExp: true });
     assert.equal(encode(await read(source.db)), encode(await read(target.db)));
     await assert.rejects(target.db.collection('recoverytypes').insertOne({ key: 'one' }), error => error.code === 11000);

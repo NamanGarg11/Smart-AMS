@@ -61,7 +61,7 @@ export async function withAttendanceCounts(lectures) {
     const attendedStudents = count.present + count.late;
     const session = live.get(lecture.id);
     return {
-      ...Object.fromEntries(Object.entries(lecture.toObject()).filter(([key]) => key !== 'roster')),
+      ...Object.fromEntries(Object.entries(lecture.toObject()).filter(([key]) => key !== 'roster' && key !== 'identityDay')),
       totalStudents, presentStudents: count.present, lateStudents: count.late, attendedStudents,
       ...(known ? { absentStudents: Math.max(0, totalStudents - attendedStudents) } : {}),
       attendancePercentage: known ? totalStudents ? Math.round(attendedStudents / totalStudents * 100) : 0 : null,

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { User, Lecture, Attendance } from '../../src/models/index.js';
+import { lectureIdentityDay } from '../../src/utils/lectureIdentity.js';
 import { migrateIndexes } from '../migrate-indexes.js';
 import { runRoot } from './config.js';
 import { baselineVolume, volumeRecipe, boundedBatches, fixtureId, assertBaselineSpace } from './volume.js';
@@ -182,7 +183,7 @@ export async function seedVolumeFixtures(owned, fixture, profile, { signal } = {
         const lecture = { ...lectureDefaults, _id: new mongoose.Types.ObjectId(fixtureId('lecture', row.index)),
           department: member.department, class: member.class, section: member.section, teacherId: teacher._id, teacherName: teacher.name,
           lectureNumber: String(row.index + 3), lectureName: 'Synthetic historical lesson', subject: 'Synthetic',
-          date, startTime: `${String(8 + row.index % 10).padStart(2, '0')}:00`, endTime: `${String(9 + row.index % 10).padStart(2, '0')}:00`,
+          date, identityDay: lectureIdentityDay(date), startTime: `${String(8 + row.index % 10).padStart(2, '0')}:00`, endTime: `${String(9 + row.index % 10).padStart(2, '0')}:00`,
           status: 'completed', roster: cohort.roster, rosterFrozenAt: date, totalStudents: cohort.students.length,
           presentStudents: row.attendees, absentStudents: cohort.students.length - row.attendees,
           createdAt: date, updatedAt: date };

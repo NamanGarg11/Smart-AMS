@@ -41,6 +41,8 @@ The initial green runs found test-selector ambiguity with Next's separate route-
 
 Client cancellation cannot guarantee server rollback. Lecture creation has no server idempotency key or atomic duplicate-creation constraint in this slice; its existing duplicate precheck is not atomic. Review the result before retrying an uncertain mutation. No automatic POST retries were added.
 
+Subsequent evidence: the [atomic lecture identity slice](ATOMIC-LECTURES.md) adds a full unique identity index after the required write-paused audit/backfill/index migration. It does not add an idempotency key or automatic mutation replay, and no real-database migration has been applied. The form slice's measurements above remain historical.
+
 This is Chromium automation with synthetic fixtures, plus the selected existing Next → Express → disposable MongoDB session check. It does not replace manual assistive-technology, browser, password-manager, contrast, zoom or institutional acceptance testing. The production build and browser verification described above were local; no deployment, migration, real student data or institutional privacy approval was performed. Teacher attendance read-error recovery and India-time rendering remain separate work.
 
 Subsequent work: [teacher attendance recovery and IST display](TEACHER-ATTENDANCE-RECOVERY.md) is delivered as a separate bounded slice; this record preserves the form slice's historical evidence.

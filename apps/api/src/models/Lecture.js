@@ -1,4 +1,5 @@
 import mongoose from '../config/mongoose.js';
+import { lectureIdentityDay, LECTURE_IDENTITY_KEY, LECTURE_IDENTITY_INDEX } from '../utils/lectureIdentity.js';
 
 const lectureSchema = new mongoose.Schema({
   attendanceRevision: { type: Number, default: 0 },
@@ -66,6 +67,8 @@ const lectureSchema = new mongoose.Schema({
     default: Date.now
   },
   
+  identityDay: { type: String, required: true, default: function() { return lectureIdentityDay(this.date); } },
+
   startTime: {
     type: String,
     required: [true, 'Start time is required']
@@ -116,8 +119,12 @@ const lectureSchema = new mongoose.Schema({
   }
   
 }, {
-  timestamps: true
+  timestamps: true,
+  toJSON: { transform: (_document, result) => { delete result.identityDay; return result; } }
 });
+
+lectureSchema.pre('validate', function() { this.identityDay = lectureIdentityDay(this.date); });
+lectureSchema.index(LECTURE_IDENTITY_KEY, { name: LECTURE_IDENTITY_INDEX, unique: true, collation: { locale: 'simple' } });
 
 // Create compound index for better queries
 lectureSchema.index({ class: 1, section: 1, date: 1 });
