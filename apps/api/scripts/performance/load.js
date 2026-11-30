@@ -55,3 +55,9 @@ export function summarize(samples, schedule) {
     latencyMs: percentiles(samples.map(s => s.ms)),
     acceptedLatencyMs: percentiles(accepted.map(s => s.ms)) };
 }
+
+export function readLatencyGates(routes) {
+  const byRoute = Object.fromEntries(Object.entries(routes).map(([name, route]) =>
+    [name, Number.isFinite(route.acceptedLatencyMs.p95) && route.acceptedLatencyMs.p95 <= 500]));
+  return { byRoute, pass: Object.keys(byRoute).length > 0 && Object.values(byRoute).every(Boolean) };
+}

@@ -2,7 +2,9 @@
 import './isolate.js';
 import assert from 'node:assert/strict';
 import { createOwnedDatabase, seedFixtures, reconcile } from './fixtures.js';
-import { User } from '../../src/models/index.js';
+import { baselineVolume, assertBaselineSpace } from './volume.js';
+import { seedVolumeFixtures } from './fixtures.js';
+import { User, Lecture, Attendance } from '../../src/models/index.js';
 
 let owned, interrupted = false;
 const interrupt = () => { interrupted = true; };
@@ -37,7 +39,32 @@ try {
   assert.equal(unattempted.unattemptedCommitted, 1);
   const mismatched = await reconcile(owned, [{ student, lecture, status: 200, responseId: 'wrong' }]);
   assert.equal(mismatched.responseIdentityMismatches, 1);
-  console.log('Owned fixture/default-password/unique-reference/reconciliation checks passed');
+  await owned.close(); owned = await createOwnedDatabase();
+  assert.throws(() => assertBaselineSpace({ bavail: 1, bsize: 4096 }));
+  assert.equal(assertBaselineSpace({ bavail: 6 * 1024 * 1024, bsize: 1024 }), 6 * 1024 ** 3);
+  await assert.rejects(() => seedVolumeFixtures({ db: owned.db }, {}, baselineVolume));
+  const miniature = await seedFixtures(owned, { classes: 2, students: 3 });
+  await assert.rejects(() => seedVolumeFixtures(owned, miniature, { ...baselineVolume, users: 1 }));
+  const volume = await seedVolumeFixtures(owned, miniature,
+    { users: 48, lectures: 424, attendances: 600, archiveCohorts: 4, archiveStudents: 10 });
+  assert.deepEqual(volume.counts, { users: 48, lectures: 424, attendances: 600 });
+  assert.equal(volume.historyDays, 3);
+  const earliest = await owned.db.collection('lectures').find({}).sort({ date: 1 }).limit(1).next();
+  assert.equal(volume.historyDays, Math.ceil((volume.groups[0].lecture.date - earliest.date) / 86400000));
+  assert.equal(volume.definition.dateWindowDays, volume.historyDays);
+  assert.equal(volume.referenceAudit.full, true);
+  assert.equal(volume.referenceAudit.invalidAttendance, 0);
+  assert.equal(volume.referenceAudit.invalidLectures, 0);
+  assert.equal(await owned.db.collection('users').countDocuments({ role: 'teacher' }), 2);
+  for (const group of volume.groups) assert.equal(await owned.db.collection('users').countDocuments({
+    role: 'student', class: group.lecture.class, section: group.lecture.section, department: group.lecture.department }), 3);
+  for (const Model of [User, Lecture, Attendance]) {
+    const sample = await owned.db.collection(Model.collection.name).findOne({});
+    await assert.doesNotReject(() => Model.hydrate(sample).validate());
+  }
+  const history = await owned.db.collection('attendances').findOne({});
+  await assert.rejects(() => owned.db.collection('attendances').insertOne({ ...history, _id: undefined }), error => error.code === 11000);
+  console.log('Owned/default/miniature-volume/count/space/full-reference/unique checks passed');
 } finally {
   if (owned) await owned.close();
   process.off('SIGINT', interrupt); process.off('SIGTERM', interrupt);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openArrivals, summarize } from '../scripts/performance/load.js';
+import { openArrivals, summarize, readLatencyGates } from '../scripts/performance/load.js';
 import { parseOptions, childEnvironment, repository } from '../scripts/performance/config.js';
 
 test('open arrivals drops late deadlines instead of queuing catch-up requests', async () => {
@@ -102,4 +102,26 @@ test('invalid scheduler limits fail before dispatch', async () => {
     await assert.rejects(() => openArrivals({ count: 1, durationMs: 10, maxInflight: 1,
       ...settings, dispatch: async () => assert.fail('invalid schedule dispatched') }));
   }
+});
+
+test('baseline volume requires the explicit classroom pair and rejects conflicting options', () => {
+  assert.equal(parseOptions(['--scenario=classroom', '--volume=baseline']).volume, 'baseline');
+  for (const args of [['--volume=baseline'], ['--scenario=diagnostic', '--volume=baseline'],
+    ['--scenario=classroom', '--volume=other'], ['--scenario=classroom', '--volume=baseline', '--volume=baseline']]) {
+    assert.throws(() => parseOptions(args));
+  }
+});
+
+
+test('each read route must pass p95 even when fast routes hide a slow route in the combined percentile', () => {
+  const schedule = { offered: 1, dispatched: 1, durationMs: 1000 };
+  const fast = Array.from({ length: 99 }, () => ({ status: 200, body: { success: true }, ms: 10 }));
+  const slow = [{ status: 200, body: { success: true }, ms: 800 }];
+  assert.equal(summarize([...fast, ...slow], { ...schedule, offered: 100 }).acceptedLatencyMs.p95, 10);
+  const result = readLatencyGates({ profile: summarize(fast, schedule), lectures: summarize(slow, schedule),
+    teacherDisplay: summarize(fast, schedule) });
+  assert.deepEqual(result, { byRoute: { profile: true, lectures: false, teacherDisplay: true }, pass: false });
+  assert.equal(readLatencyGates({ lectures: summarize([{ status: 200, body: { success: true }, ms: 500 }], schedule) }).pass, true);
+  assert.deepEqual(readLatencyGates({ missing: summarize([], schedule) }), { byRoute: { missing: false }, pass: false });
+  assert.equal(readLatencyGates({}).pass, false);
 });

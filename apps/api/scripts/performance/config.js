@@ -8,12 +8,15 @@ export function parseOptions(args) {
   const options = { scenario: 'diagnostic', classes: 2, students: 10, durationMs: 10000 };
   const seen = new Set();
   for (const arg of args) {
-    const match = /^--(scenario|output)=(.+)$/.exec(arg);
+    const match = /^--(scenario|output|volume)=(.+)$/.exec(arg);
     if (!match || seen.has(match[1])) throw new Error('Invalid harness option');
     seen.add(match[1]);
     if (match[1] === 'scenario') {
       if (!['diagnostic', 'classroom'].includes(match[2])) throw new Error('Unknown synthetic scenario');
       if (match[2] === 'classroom') Object.assign(options, { scenario: 'classroom', classes: 20, students: 50 });
+    } else if (match[1] === 'volume') {
+      if (match[2] !== 'baseline') throw new Error('Unknown fixture volume');
+      options.volume = 'baseline';
     } else {
       const path = resolve(match[2]);
       const artifactRoot = resolve(repository, 'artifacts') + '/';
@@ -22,6 +25,9 @@ export function parseOptions(args) {
       }
       options.output = path;
     }
+  }
+  if (options.volume && (!seen.has('scenario') || options.scenario !== 'classroom')) {
+    throw new Error('Baseline volume requires explicit classroom scenario');
   }
   return options;
 }

@@ -11,7 +11,7 @@ import connectDB from '../../src/config/database.js';
 import { issueSession } from '../../src/utils/browserSessions.js';
 import { createOwnedDatabase, seedFixtures, reconcile } from './fixtures.js';
 import { childEnvironment, parseOptions, repository } from './config.js';
-import { openArrivals, summarize } from './load.js';
+import { openArrivals, summarize, readLatencyGates } from './load.js';
 
 // Never load dotenv here. Every connection and request target is owned by this run.
 const abort = new AbortController(), children = [], coverage = [0, 0];
@@ -69,9 +69,10 @@ try {
   const options = parseOptions(process.argv.slice(2));
   output = options.output;
   stage = 'owned_database';
-  owned = await createOwnedDatabase();
+  owned = await createOwnedDatabase(options);
   stage = 'synthetic_seed';
-  const fixture = await seedFixtures(owned, options);
+  const fixture = await seedFixtures(owned, { ...options, signal: abort.signal });
+  check(!abort.signal.aborted, 'SEED_CANCELLED');
   await connectDB(owned.uri);
   stage = 'two_api_startup';
   const env = childEnvironment({ uri: owned.uri, directory: owned.directory, origin, key: randomBytes(32).toString('hex') });
@@ -187,10 +188,11 @@ try {
     acceptedInitiallyValid: scans.filter(s => s.status === 200 && s.validAtCapture && s.validAtDispatch).length,
     ...Object.fromEntries(['validAtCapture', 'validAtDispatch', 'validAtCompletion'].map(field =>
     [field, { valid: scans.filter(s => s[field]).length, invalid: scans.filter(s => !s[field]).length }])) };
+  const combinedReadStats = summarize(reads, readSchedule);
+  const readP95Gates = readLatencyGates(Object.fromEntries([...readPaths, 'teacherDisplay'].map(route => [route, routes[route]])));
   const failureFraction = (scanSchedule.offered - routes.scan.accepted) / scanSchedule.offered;
   const gates = { scansP95: routes.scan.acceptedLatencyMs.p95 !== null && routes.scan.acceptedLatencyMs.p95 <= 750,
-    readsP95: reads.length > 0 && summarize(reads, readSchedule).acceptedLatencyMs.p95 !== null &&
-      summarize(reads, readSchedule).acceptedLatencyMs.p95 <= 500,
+    readsP95: readP95Gates.pass,
     offeredScanFailureBelowPointOnePercent: failureFraction < 0.001,
     offeredReadFailureBelowPointOnePercent: (readSchedule.offered - reads.filter(s => s.status === 200).length) / readSchedule.offered < 0.001,
     noLostOrDuplicateAcceptedRecords: reconciliation.acceptedMissing === 0 && reconciliation.responseIdentityMismatches === 0 && reconciliation.duplicateGroups === 0,
@@ -203,15 +205,28 @@ try {
       hostMemory[field] = match ? Number(match[1]) * 1024 : null;
     }
   }
+  const cgroupMemory = {};
+  if (os.platform() === 'linux') {
+    for (const name of ['current', 'peak', 'max']) {
+      try { const value = (await readFile('/sys/fs/cgroup/memory.' + name, 'utf8')).trim();
+        cgroupMemory[name + 'Bytes'] = value === 'max' ? 'unlimited' : Number(value);
+      } catch { cgroupMemory[name + 'Bytes'] = null; }
+    }
+  }
   result = { schemaVersion: 1, classification: 'isolated-local-diagnostic-not-release-capacity', scenario: options.scenario,
     startedAt, timestamp: new Date().toISOString(), versions: { node: process.version, mongodb: mongoVersion, mongoose: mongoose.version },
     machine: { platform: os.platform(), architecture: os.arch(), logicalCpus: os.cpus().length, cpuModel: os.cpus()[0].model,
       totalMemoryBytes: os.totalmem(), freeMemoryBytesAtReport: os.freemem(), hostMemoryAtReport: hostMemory, loadAverage: os.loadavg() },
-    config: { apiProcesses: 2, apiNodeHeapMiB: 256, mongoMembers: 1, mongoCacheGiB: 0.25,
+    config: { volume: options.volume || 'small', parentNodeHeapMiB: 384, apiProcesses: 2, apiNodeHeapMiB: 256, mongoMembers: 1, mongoCacheGiB: 0.25,
       classes: options.classes, studentsPerClass: options.students, durationMs: options.durationMs,
       scanInflightLimit: 32, readInflightLimit: 8, httpTimeoutMs: 10000, sessionDurationMs: 60000, qrSlotMs: 6000,
       previousSlotAccepted: true, historyDays: fixture.historyDays, readArrivalRps: 5, retries: 0 },
-    fixtureCountsBeforeLoad: fixture.counts, indexes: owned.indexes, routes, readSchedule, validity, reconciliation,
+    fixtureCountsBeforeLoad: fixture.counts, fixtureDefinition: fixture.definition || null,
+    fixtureSeedElapsedMs: fixture.seedElapsedMs, fixtureReferenceAudit: fixture.referenceAudit || null,
+    fixtureHistoryDistribution: fixture.historyDistribution || null, fixtureStorageBeforeLoad: fixture.storageBeforeLoad || null,
+    resources: { parentMaxRssBytes: process.resourceUsage().maxRSS * 1024, cgroupMemoryAtReport: cgroupMemory,
+      freeDiskBytesBeforeSeed: owned.freeDiskBytesBeforeSeed, baselineMinimumFreeDiskBytes: options.volume ? 5 * 1024 ** 3 : null,
+      baselineConservativeDiskEstimateBytes: options.volume ? 4 * 1024 ** 3 : null, cgroupScope: 'host-provided cgroup; shared and not provider-reserved capacity' }, indexes: owned.indexes, routes, readSchedule, combinedReadStats, readP95Gates: readP95Gates.byRoute, validity, reconciliation,
     smoke: { loginCsrf: true, crossReplicaSessionAndRevocation: true, replayIdentity: true, stoppedReplayIdentity: true,
       singleApiSigterm: { exited: children[0].child.exitCode === 0, drainMs: performance.now() - drainStart,
         survivingAuthenticatedRead: survivor.status === 200, readinessDuringDrain: 'not observed; listener closed' } },
@@ -226,7 +241,7 @@ try {
       cacheMaxBytes: serverStatus.wiredTiger.cache['maximum bytes configured'] },
     queryPlans, gates, localBudgetsPass: Object.values(gates).every(Boolean), releaseCapacityProven: false,
     unavailableMetrics: ['driver pool wait durations', 'Mongo process CPU', 'host disk IO attribution', 'managed replica-set failover', 'provider backup/restore'],
-    remaining: ['10k users/100k lectures/1m attendance representative seed', '1000 active users 60-minute hold',
+    remaining: [...(options.volume ? [] : ['10k users/100k lectures/1m attendance representative seed']), '1000 active users 60-minute hold',
       '15-minute 200 RPS mix', '50/100/200 student class matrix', 'slow mobile and near-slot-boundary runs',
       'managed topology failure/recovery and final deployment retest'] };
   if (abort.signal.aborted) { result.cancelled = true; process.exitCode = 1; }
