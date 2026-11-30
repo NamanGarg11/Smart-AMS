@@ -112,6 +112,7 @@ describe('read-only database audit', { concurrency: false }, () => {
     assert.equal(preview.applied, false);
     assert.equal(preview.blocked, false);
     assert.equal((await db.collection('qrsessions').listIndexes().toArray()).length, 1);
+    assert.equal((await db.collection('lectures').listIndexes().toArray()).length, 1);
     const result = await migrateIndexes(db, { apply: true });
     assert.equal(result.applied, true);
     const indexes = await db.collection('qrsessions').listIndexes().toArray();
@@ -120,10 +121,23 @@ describe('read-only database audit', { concurrency: false }, () => {
     assert.deepEqual(active.partialFilterExpression, { isActive: true });
     assert.equal((await auditDatabase(db)).indexes.attendanceStudentLectureUnique, true);
     assert.equal((await migrateIndexes(db, { apply: true })).applied, true);
+    const cohortIndexes = (await db.collection('lectures').listIndexes().toArray())
+      .filter(index => index.name === 'class_1_section_1_date_1');
+    assert.equal(cohortIndexes.length, 1);
+    assert.deepEqual(cohortIndexes[0].key, { class: 1, section: 1, date: 1 });
     assert.equal((await db.collection('users').listIndexes().toArray()).filter(index => index.unique).length, 2);
     const counterTtl = (await db.collection('requestcounters').listIndexes().toArray()).find(index => index.name === 'request_counter_ttl');
     assert.equal(counterTtl.expireAfterSeconds, 0);
     assert.deepEqual(counterTtl.key, { expiresAt: 1 });
+  });
+
+  test('migration reuses the existing schema default cohort index name', async () => {
+    await db.collection('lectures').createIndex({ class: 1, section: 1, date: 1 });
+    assert.equal((await migrateIndexes(db, { apply: true })).applied, true);
+    const matches = (await db.collection('lectures').indexes())
+      .filter(index => JSON.stringify(index.key) === JSON.stringify({ class: 1, section: 1, date: 1 }));
+    assert.equal(matches.length, 1);
+    assert.equal(matches[0].name, 'class_1_section_1_date_1');
   });
 
   test('migration rejects expired active conflicts before creating any unique indexes', async () => {

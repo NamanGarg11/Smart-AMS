@@ -12,6 +12,7 @@ import { issueSession } from '../../src/utils/browserSessions.js';
 import { createOwnedDatabase, seedFixtures, reconcile } from './fixtures.js';
 import { childEnvironment, parseOptions, repository } from './config.js';
 import { openArrivals, summarize, readLatencyGates } from './load.js';
+import { diagnoseStudentQueries } from './student-queries.js';
 
 // Never load dotenv here. Every connection and request target is owned by this run.
 const abort = new AbortController(), children = [], coverage = [0, 0];
@@ -97,6 +98,15 @@ try {
   for (let replica = 0; replica < 2; replica++) check((await http('/api/auth/profile', { session: loggedIn, replica })).status === 200, 'CROSS_REPLICA_AUTH');
   check((await http('/api/auth/logout', { method: 'POST', session: loggedIn, replica: 0 })).status === 200, 'LOGOUT_SMOKE');
   check((await http('/api/auth/profile', { session: loggedIn, replica: 1 })).status === 401, 'CROSS_REPLICA_REVOCATION');
+  let studentQueryDiagnostics;
+  if (options.diagnostics === 'student-lectures') {
+    stage = 'student_query_diagnostics';
+    process.stderr.write(JSON.stringify({ stage }) + '\n');
+    const group = fixture.groups[0];
+    studentQueryDiagnostics = await diagnoseStudentQueries({ db: owned.db, student: group.students[0],
+      session: group.studentSessions[0], http, signal: abort.signal,
+      date: new Date(group.lecture.date.getTime() + 19800000).toISOString().slice(0, 10) });
+  }
   stage = 'start_qr';
   for (const group of fixture.groups) {
     const started = await http(`/api/lectures/${group.lecture._id}/start-qr`, { method: 'POST', session: group.teacherSession });
@@ -239,7 +249,8 @@ try {
     mongo: { residentMiB: serverStatus.mem.resident, connectionsCurrent: serverStatus.connections.current,
       cacheBytes: serverStatus.wiredTiger.cache['bytes currently in the cache'],
       cacheMaxBytes: serverStatus.wiredTiger.cache['maximum bytes configured'] },
-    queryPlans, gates, localBudgetsPass: Object.values(gates).every(Boolean), releaseCapacityProven: false,
+    queryPlans, ...(studentQueryDiagnostics ? { studentQueryDiagnostics } : {}),
+    gates, localBudgetsPass: Object.values(gates).every(Boolean), releaseCapacityProven: false,
     unavailableMetrics: ['driver pool wait durations', 'Mongo process CPU', 'host disk IO attribution', 'managed replica-set failover', 'provider backup/restore'],
     remaining: [...(options.volume ? [] : ['10k users/100k lectures/1m attendance representative seed']), '1000 active users 60-minute hold',
       '15-minute 200 RPS mix', '50/100/200 student class matrix', 'slow mobile and near-slot-boundary runs',

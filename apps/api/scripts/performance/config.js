@@ -8,7 +8,7 @@ export function parseOptions(args) {
   const options = { scenario: 'diagnostic', classes: 2, students: 10, durationMs: 10000 };
   const seen = new Set();
   for (const arg of args) {
-    const match = /^--(scenario|output|volume)=(.+)$/.exec(arg);
+    const match = /^--(scenario|output|volume|diagnostics)=(.+)$/.exec(arg);
     if (!match || seen.has(match[1])) throw new Error('Invalid harness option');
     seen.add(match[1]);
     if (match[1] === 'scenario') {
@@ -17,6 +17,9 @@ export function parseOptions(args) {
     } else if (match[1] === 'volume') {
       if (match[2] !== 'baseline') throw new Error('Unknown fixture volume');
       options.volume = 'baseline';
+    } else if (match[1] === 'diagnostics') {
+      if (match[2] !== 'student-lectures') throw new Error('Unknown query diagnostics');
+      options.diagnostics = match[2];
     } else {
       const path = resolve(match[2]);
       const artifactRoot = resolve(repository, 'artifacts') + '/';

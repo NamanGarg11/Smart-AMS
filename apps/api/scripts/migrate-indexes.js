@@ -34,6 +34,8 @@ export async function migrateIndexes(db, { apply = false } = {}) {
     name: 'qr_one_active_lecture', unique: true, partialFilterExpression: { isActive: true },
   });
   await db.collection('qrsessions').createIndex({ endTime: 1 }, { expireAfterSeconds: 7200 });
+  // Existing schema default name: supports the student's unfrozen cohort OR branch.
+  await db.collection('lectures').createIndex({ class: 1, section: 1, date: 1 });
   await db.collection('lectures').createIndex({ 'roster.studentId': 1, status: 1, date: -1, _id: -1 }, { name: 'roster_student_completed_date' });
   await db.collection('lectures').createIndex({ teacherId: 1, status: 1, date: -1, _id: -1 }, { name: 'teacher_completed_date' });
   await db.collection('attendances').createIndex({ lectureId: 1, status: 1 }, { name: 'lecture_status' });

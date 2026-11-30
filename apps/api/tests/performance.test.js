@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import { openArrivals, summarize, readLatencyGates } from '../scripts/performance/load.js';
 import { parseOptions, childEnvironment, repository } from '../scripts/performance/config.js';
 
+test('student query diagnostics are explicit and cannot select an arbitrary probe or target', () => {
+  assert.equal(parseOptions(['--diagnostics=student-lectures']).diagnostics, 'student-lectures');
+  assert.throws(() => parseOptions(['--diagnostics=other']));
+  assert.throws(() => parseOptions(['--diagnostics=student-lectures', '--diagnostics=student-lectures']));
+});
+
 test('open arrivals drops late deadlines instead of queuing catch-up requests', async () => {
   let clock = 0;
   const calls = [];

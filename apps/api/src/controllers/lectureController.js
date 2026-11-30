@@ -4,6 +4,7 @@ import { startSession, isEligibleStudent } from '../utils/sessionLifecycle.js';
 import { displaySession } from '../utils/qrGenerator.js';
 import { withAttendanceCounts, liveQrFilter, attendanceSortedLectures } from '../utils/lectureAttendance.js';
 import { reportOptions } from '../utils/reportQueries.js';
+import { studentLectureQuery } from '../utils/studentLectureQuery.js';
 import { sendTransactionFailure } from '../utils/transactions.js';
 import { logFailure, sendServerFailure } from '../utils/errors.js';
 
@@ -137,27 +138,9 @@ export const getTeacherLectures = async (req, res) => {
 // @access  Private (Students)
 export const getStudentLectures = async (req, res) => {
   try {
-    if (Object.keys(req.query).some(key => !['page', 'limit', 'date'].includes(key))) {
-      throw Object.assign(new Error('Invalid lecture filters'), { status: 400 });
-    }
-    const { page, limit, start, end } = reportOptions({ page: req.query.page, limit: req.query.limit,
-      startDate: req.query.date, endDate: req.query.date });
-
-    // Build filter for student's class and section
-    const filter = { deletedAt: null, $or: [
-      { 'roster.studentId': req.user._id },
-      ...(req.user.class && req.user.section ? [{ rosterFrozenAt: { $exists: false }, class: req.user.class, section: req.user.section }] : [])
-    ] };
-
-    if (start !== undefined) {
-      filter.date = {
-        $gte: new Date(start),
-        $lt: new Date(end)
-      };
-    }
-
+    const { filter, sort, page, limit, skip } = studentLectureQuery(req.user, req.query);
     const [lectures, total] = await Promise.all([
-      Lecture.find(filter).sort({ date: -1, startTime: -1, _id: -1 }).limit(limit).skip((page - 1) * limit),
+      Lecture.find(filter).sort(sort).limit(limit).skip(skip),
       Lecture.countDocuments(filter),
     ]);
 
