@@ -63,7 +63,7 @@ export function createApp(env = process.env) {
   });
   // Reject new work before parsing bodies or allowing Mongoose to buffer queries.
   app.use('/api', (req, res, next) => {
-    res.set('Cache-Control', 'no-store');
+    res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
     if (isReady()) return next();
     res.set({ 'Cache-Control': 'no-store', 'Retry-After': '1' })
       .status(503).json({ success: false, message: 'Service temporarily unavailable' });

@@ -1,6 +1,6 @@
 # Execution sequence and verification
 
-Updated: 2026-11-29. [Roadmap and decision log](../PLAN.md) · [Baseline contracts/findings](BASELINE.md) · [Architecture decisions](adr/README.md).
+Updated: 2026-11-30. [Roadmap and decision log](../PLAN.md) · [Baseline contracts/findings](BASELINE.md) · [Architecture decisions](adr/README.md).
 
 Implementation status: initial tasks 2–9 and the legacy-protocol scan/CORS/audit follow-up are recorded in the [roadmap task table](../PLAN.md#first-10-tasks), [initial evidence](verification/M1-INITIAL.md), and [follow-up evidence](verification/M1-SCANS.md). Unchecked composite items below may contain delivered subparts; they represent full phase acceptance, not a request to redo those subparts.
 
@@ -114,6 +114,8 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 **References:** ADR-002/003/014, source references in findings, scanner 2.3.1 docs. **Verify:** full role journeys, camera denied/no device, success replay, teacher accommodation, screen reader/keyboard/zoom, CSV/print, strict lint/type/build and API contracts. **Guard/rollback:** one feature slice per change, no simultaneous major upgrade or UI redesign; no inaccessible timed text-only fallback presented as the only accommodation.
 
 ## Phase 9 — parallel public SEO/AEO/GEO
+
+**Delivered bounded slice:** [Public-page verification](verification/PUBLIC-PAGES.md) records truthful server-rendered home/about copy and FAQ, native mobile navigation, optional validated publication origin, public-only metadata/discovery, private noindex/no-store, system fonts and unused animation removal. Final serial tests passed API 176/176 and web 13/13; production Chromium passed 62/62 with origin unset and the configured-origin public selection passed 7/7. Full Phase 9 remains open for domain/publication approval, social images, lab/field vitals, manual device and broader accessibility evidence. Attendance sorting and create-lecture/register accessibility remain independent implementation handoffs.
 
 - [ ] Start truthful copy/server-visible headings, valid public links and client-island separation alongside M1; canonical publishing waits only for identity/domain, not auth/report rewrites.
 - [ ] Add metadata/canonicals/social images, public-only sitemap/robots and verified matching JSON-LD. Keep private/auth noindex, actual authorization, no-store and no personal data in previews/schema.

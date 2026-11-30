@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { test } from 'node:test';
 import { createApp } from '../src/app.js';
 
-async function request(env, headers = {}, method = 'GET') {
+async function request(env, headers = {}, method = 'GET', path = '/') {
   const app = createApp(env);
   let clientIp;
   const server = createServer((req, res) => {
@@ -14,7 +14,7 @@ async function request(env, headers = {}, method = 'GET') {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   try {
-    const response = await fetch(`http://127.0.0.1:${server.address().port}/`, { headers, method });
+    const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, { headers, method });
     const body = await response.text();
     return { response, body, clientIp };
   } finally {
@@ -89,4 +89,12 @@ test('unbounded proxy or malformed proxy settings fail closed', () => {
   for (const value of ['true', '1', '*', '0.0.0.0/0', '::/0', '192.0.2.1/99', 'not-a-proxy']) {
     assert.throws(() => createApp({ TRUST_PROXY: value }), /TRUST_PROXY/);
   }
+});
+
+
+test('unavailable API responses remain private and explicitly opt out of indexing', async () => {
+  const { response } = await request({}, {}, 'GET', '/api/auth/profile');
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow');
 });

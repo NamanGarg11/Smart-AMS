@@ -1,82 +1,28 @@
-"use client";
-
-import {
-    Users,
-    ClipboardList,
-    CalendarClock,
-    TrendingUp,
-    FileText,
-    MessageSquare,
-} from "lucide-react";
-
-import { CardCarousel, CardCarouselItem } from "@/components/ui/card-carousel";
-
-// path might differ depending on where shadcn put it
+import { Users, QrCode, ClipboardList, BarChart3, Calculator, ClipboardCheck } from 'lucide-react';
 
 const features = [
-    {
-        icon: Users,
-        title: "Role-Based Access",
-        desc: "Secure dashboards for admins, teachers, and students with controlled access.",
-    },
-    {
-        icon: ClipboardList,
-        title: "QR Based Attendance Management",
-        desc: "Generate dynamic QR after every 6 seconds to prevent proxies.",
-    },
-    {
-        icon: CalendarClock,
-        title: "Timetable & Scheduling",
-        desc: "Generate, manage, and notify timetables seamlessly across departments.",
-    },
-    {
-        icon: FileText,
-        title: "Exam & Results",
-        desc: "Digitized exam management with instant grade publishing and analytics.",
-    },
-    {
-        icon: TrendingUp,
-        title: "Performance Analytics",
-        desc: "Insights into student performance, attendance trends, and progress tracking.",
-    },
-    {
-        icon: MessageSquare,
-        title: "Announcements & Communication",
-        desc: "Send important updates, circulars, and messages directly to users.",
-    },
+  { icon: Users, title: 'Teacher and student dashboards', description: 'Teachers manage their lectures and attendance. Students view their lectures, scan a displayed QR code and check their own records.' },
+  { icon: QrCode, title: 'QR attendance sessions', description: 'Teachers display a rotating, time-limited QR code for an active lecture. Signed-in students in the lecture roster can submit a scan while the session is open.' },
+  { icon: ClipboardList, title: 'Frozen lecture rosters', description: 'A frozen roster records who was eligible for a lecture. Later cohort changes do not silently change that lecture’s attendance denominator.' },
+  { icon: BarChart3, title: 'History and reports', description: 'Students review attendance history. Teachers review lecture rosters and reports and export CSV records. Reports flag incomplete historical coverage.' },
+  { icon: Calculator, title: 'Attendance forecast planner', description: 'Students can explore a target percentage and remaining classes. The calculation is a forecast based on recorded attendance, not an attendance decision.' },
+  { icon: ClipboardCheck, title: 'Optional teacher assistance', description: 'When enabled by the institution, the lecture’s teacher can mark or correct attendance with a reason. Changes retain an audit history.' },
 ];
 
-const Features = () => {
-    return (
-        <section id="features" className="text-white px-6 py-24 relative">
-            <div className="max-w-6xl mx-auto text-center relative z-[1]">
-                <h2 className="text-4xl md:text-5xl font-extrabold mb-6">
-                    Smart ERP <span className="text-primary">Features</span>
-                </h2>
-                <p className="text-gray-400 text-lg max-w-2xl mx-auto mb-14">
-                    A powerful and intuitive ERP system to take smart attendance and
-                    manage free lectures time efficeinty
-                </p>
-
-                <CardCarousel className="max-w-5xl mx-auto">
-                    {features.map((feature, idx) => {
-                        const Icon = feature.icon;
-                        return (
-                            <CardCarouselItem key={idx} className="bg-white/5 border border-white/10 backdrop-blur-lg p-6 rounded-2xl shadow-md">
-                                <div className="flex items-center justify-center w-12 h-12 rounded-full bg-primary/10 text-primary mb-4 mx-auto">
-                                    <Icon className="w-6 h-6" />
-                                </div>
-                                <h3 className="text-xl font-semibold mb-2">{feature.title}</h3>
-                                <p className="text-gray-400 text-sm">{feature.desc}</p>
-                            </CardCarouselItem>
-                        );
-                    })}
-                </CardCarousel>
-            </div>
-
-            <div className="absolute bottom-0 left-1/2 w-[180px] h-[180px] bg-primary opacity-80 blur-[200px] transform -translate-x-1/2 -translate-y-1/2"></div>
-        </section>
-    );
-};
-
-export default Features;
+export default function Features() {
+  return <section id="features" className="scroll-mt-24 px-6 py-20 text-white">
+    <div className="mx-auto max-w-6xl">
+      <div className="mb-12 text-center">
+        <h2 className="mb-4 text-3xl font-extrabold md:text-4xl">Attendance features</h2>
+        <p className="mx-auto max-w-2xl text-lg text-gray-400">A shared attendance workflow, with separate views for teachers and students.</p>
+      </div>
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        {features.map(({ icon: Icon, title, description }) => <article key={title} className="rounded-2xl border border-white/10 bg-white/5 p-6">
+          <Icon aria-hidden="true" className="mb-4 h-8 w-8 text-purple-400" />
+          <h3 className="mb-3 text-xl font-semibold">{title}</h3>
+          <p className="leading-relaxed text-gray-300">{description}</p>
+        </article>)}
+      </div>
+    </div>
+  </section>;
+}

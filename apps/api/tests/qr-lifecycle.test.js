@@ -58,26 +58,33 @@ describe('signed QR lifecycle and frozen roster', { concurrency: false }, () => 
     t.mock.method(console, 'error', () => {});
     const started = await start(await f.lecture());
     assert.equal(started.status, 200);
-    const admin = mongoose.connection.db.admin();
+    // Commit error 91 invalidates the application's pool/topology. Keep fault
+    // cleanup on an independent client so it can disable the failpoint reliably.
+    const adminClient = new mongoose.mongo.MongoClient(f.replica.getUri(), {
+      serverSelectionTimeoutMS: 5000, connectTimeoutMS: 5000, socketTimeoutMS: 8000,
+    });
     const client = mongoose.connection.getClient();
     let transactionSession;
     const track = event => { if (event.commandName === 'commitTransaction') transactionSession = event.command.lsid; };
-    client.on('commandStarted', track);
-    await admin.command({ configureFailPoint: 'failCommand', mode: { times: 6 },
-      data: { failCommands: ['commitTransaction'], errorCode: 91, errorLabels: ['UnknownTransactionCommitResult'] } });
     try {
-      const response = await f.request(`/api/qr/stop/${started.body.data.sessionId}`, { method: 'POST' });
-      assert.equal(response.status, 503);
-      assert.equal(response.body.code, 'TRANSACTION_UNCERTAIN');
-      assert.match(response.body.message, /Check the result before retrying/);
-      assert.doesNotMatch(JSON.stringify(response.body), /Mongo|WriteConcern|lsid|codeName/);
-    } finally {
-      client.off('commandStarted', track);
-      await admin.command({ configureFailPoint: 'failCommand', mode: 'off' });
-      // The failpoint rejected every commit without executing it; release only
-      // this owned synthetic transaction before the next fixture cleanup.
-      if (transactionSession) await admin.command({ killSessions: [transactionSession] });
-    }
+      await adminClient.connect();
+      const admin = adminClient.db('admin');
+      client.on('commandStarted', track);
+      try {
+        await admin.command({ configureFailPoint: 'failCommand', mode: { times: 6 },
+          data: { failCommands: ['commitTransaction'], errorCode: 91, errorLabels: ['UnknownTransactionCommitResult'] } });
+        const response = await f.request(`/api/qr/stop/${started.body.data.sessionId}`, { method: 'POST' });
+        assert.equal(response.status, 503);
+        assert.equal(response.body.code, 'TRANSACTION_UNCERTAIN');
+        assert.match(response.body.message, /Check the result before retrying/);
+        assert.doesNotMatch(JSON.stringify(response.body), /Mongo|WriteConcern|lsid|codeName/);
+      } finally {
+        client.off('commandStarted', track);
+        await admin.command({ configureFailPoint: 'failCommand', mode: 'off' });
+        // Release only this owned synthetic transaction before fixture cleanup.
+        if (transactionSession) await admin.command({ killSessions: [transactionSession] });
+      }
+    } finally { await adminClient.close(); }
   });
 
   test('failed start rolls back session, evidence and lecture state', async t => {

@@ -1,6 +1,6 @@
 # Smart Attendance modernization roadmap
 
-Updated: 2026-11-29. Implementation resumed; completed bounded slices are recorded below. The full M1 milestone, release and capacity target remain uncompleted.
+Updated: 2026-11-30. Implementation resumed; completed bounded slices are recorded below. The full M1 milestone, release and capacity target remain uncompleted.
 
 ## Goals and boundaries
 
@@ -58,6 +58,7 @@ Status meanings: **Approved** = scope/direction explicitly requested, not implem
 | API response budget and late-operation fences | Measured | Eight-second default response timer, safe 504/disconnect handling and guarded subsequent model/transaction dispatch ([verification](docs/verification/M1-REQUEST-BUDGET.md)); in-flight cancellation, production timing/capacity and wider protection remain separate limits | Project owner: Naman Garg; backend assignee unassigned |
 | Request error redaction and correlation | Measured | Remaining raw lecture exceptions and error-message echoes removed; shared minimal error logs correlate through generated request IDs ([verification](docs/verification/M1-ERROR-REDACTION.md)); external log/metrics retention and operational review remain open | Project owner: Naman Garg; backend assignee unassigned |
 | Frontend lint cleanup | Measured | Remaining nine warnings removed without suppression; lint enforces zero warnings, QR data URLs retain direct rendering ([verification](docs/verification/M1-LINT-CLEANUP.md)); wider public-copy, accessibility and device checks remain open | Project owner: Naman Garg; frontend assignee unassigned |
+| Public home/about accuracy and discovery foundation | Measured | Server-rendered truthful copy/FAQ, native mobile navigation, optional validated origin, public-only metadata/sitemap, private noindex/no-store, and production regression checks ([verification](docs/verification/PUBLIC-PAGES.md)); domain/publication approval, social images, Web Vitals and broader accessibility remain open | Project owner: Naman Garg; frontend assignee unassigned |
 | Lecture and identity request validation | Measured | Strict lecture allowlists, identifiers/calendar dates/times, scalar identity bounds, 64 KiB bodies and concurrent timing fences ([verification](docs/verification/M1-VALIDATION.md)); duplicate creation remains a non-atomic pre-check, and broader M1 acceptance remains open | Project owner: Naman Garg; backend assignee unassigned |
 | CSRF bootstrap and anonymous allocation admission | Measured | Shared Mongo-backed quotas of 2000 new anonymous allocations per client IP and 60 bootstrap reads per existing context per fixed minute; authenticated API traffic remains per account ([verification](docs/verification/M1-BOOTSTRAP-LIMITS.md)). Fixed-window bursts, multiple contexts/IPs, edge protection and capacity validation remain open | Project owner: Naman Garg; backend assignee unassigned |
 | Teacher/attendance/launch policies | Approved direction | Recommended Q3–Q5 defaults approved 2026-11-28; named invite issuer and hosting/budget/domain details remain open | Project owner: Naman Garg; institutional assignees unassigned |

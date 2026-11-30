@@ -47,7 +47,11 @@ test('cookie login routes students correctly, reloads without localStorage and s
   expect(await page.evaluate(() => document.cookie)).not.toContain('attendance_session');
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Student Dashboard' })).toBeVisible();
+  const signedOut = page.waitForResponse(response => response.url().endsWith('/api/auth/logout') &&
+    response.request().method() === 'POST' && response.status() === 200);
   await page.getByRole('button', { name: 'Logout', exact: true }).click();
+  await signedOut;
+  await expect(page).toHaveURL(/\/auth\/login$/);
   await page.goto('/student/dashboard');
   await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
 });

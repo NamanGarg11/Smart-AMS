@@ -13,7 +13,10 @@ export default defineConfig({
     timeout: 120000,
     gracefulShutdown: { signal: 'SIGTERM', timeout: 10000 },
   }, {
-    command: 'npm run dev -- --hostname 127.0.0.1 --port 3100',
+    // Build first with the same SITE_ORIGIN and API_PROXY_TARGET. Default remains dev.
+    command: process.env.PLAYWRIGHT_SERVER_MODE === 'production'
+      ? 'npm run start -- --hostname 127.0.0.1 --port 3100'
+      : 'npm run dev -- --hostname 127.0.0.1 --port 3100',
     url: 'http://127.0.0.1:3100/auth/login',
     reuseExistingServer: false,
     timeout: 120000,

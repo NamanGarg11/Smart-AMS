@@ -1,87 +1,23 @@
-"use client";
+import Link from 'next/link';
+import { QrCode, ClipboardList, BarChart3 } from 'lucide-react';
 
-import React from "react";
-import Link from "next/link";
-import { motion } from "framer-motion";
-import { ArrowRightIcon } from "lucide-react";
-
-import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
-import { TextAnimate } from "@/components/magicui/text-animate";
-import { DotPattern } from "@/components/magicui/dot-pattern";
-import AnimatedImage from "@/components/landing/AnimatedImage";
-
-const containerVariants = {
-  hidden: { opacity: 0 },
-  visible: { opacity: 1, transition: { staggerChildren: 0.3 } },
-};
-
-const itemVariants = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0 },
-};
-
-const ERPHero = () => {
-  return (
-    <motion.div
-      className="relative z-10 flex flex-col items-center justify-start min-h-screen space-y-6 px-4 pt-28 pb-12 bg-gradient-to-b from-background to-muted"
-      variants={containerVariants}
-      initial="hidden"
-      animate="visible"
-    >
-      {/* Background pattern */}
-      <DotPattern
-        className={cn(
-          "absolute inset-0 z-0 [mask-image:radial-gradient(60vw_circle_at_center,white,transparent)] dark:[mask-image:radial-gradient(60vw_circle_at_center,black,transparent)]"
-        )}
-      />
-
-      {/* Heading */}
-      <motion.div variants={itemVariants}>
-        <TextAnimate
-          animation="blurIn"
-          as="h1"
-          duration={1}
-          className="font-display text-center text-3xl md:text-6xl font-bold w-full lg:w-auto max-w-5xl mx-auto"
-        >
-          Smart ERP Portal for Colleges & Organizations
-        </TextAnimate>
-      </motion.div>
-
-      {/* Subheading */}
-      <motion.h2
-        className="mt-3 text-base md:text-xl text-gray-500 dark:text-gray-400 tracking-normal text-center max-w-2xl mx-auto z-10"
-        variants={itemVariants}
-      >
-        Manage attendance, academics, finances, HR, and student services — all
-        in one intelligent ERP system designed to make operations smoother.
-      </motion.h2>
-
-      {/* CTA */}
-      <motion.div variants={itemVariants} className="z-20">
-        <Link href="/erp/dashboard" passHref>
-          <Button className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-indigo-600 hover:to-blue-600 text-white font-semibold rounded-lg cursor-pointer px-8 py-3 h-auto transform transition-all duration-300 hover:scale-105 hover:shadow-xl hover:shadow-indigo-500/30 group relative overflow-hidden border-0">
-            <span className="relative z-10 flex items-center gap-2">
-              Launch ERP
-              <ArrowRightIcon className="w-6 h-6 transform transition-transform duration-300 group-hover:translate-x-1" />
-            </span>
-            <div className="absolute inset-0 bg-gradient-to-r from-indigo-600 to-blue-600 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
-          </Button>
-        </Link>
-      </motion.div>
-
-      {/* Image / Dashboard Preview */}
-      <motion.div variants={itemVariants}>
-        <AnimatedImage
-          src="/images/image.png"
-          alt="ERP Dashboard Preview"
-          width={1200}
-          height={900}
-          className="w-full h-auto max-w-6xl mx-auto rounded-xl shadow-2xl border border-gray-200 dark:border-gray-800"
-        />
-      </motion.div>
-    </motion.div>
-  );
-};
-
-export default ERPHero;
+export default function AttendanceHero() {
+  return <section className="relative overflow-hidden bg-gradient-to-b from-purple-950/30 to-background px-6 pb-16 pt-32 text-center">
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(#a855f722_1px,transparent_1px)] [background-size:24px_24px]" />
+    <div className="relative mx-auto max-w-5xl">
+      <h1 className="mx-auto max-w-4xl text-4xl font-bold leading-tight tracking-tight md:text-6xl">Smart Attendance for everyday lectures</h1>
+      <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-gray-300 md:text-xl">Open a lecture, share its QR code and review attendance in one place. Built around teachers, students and the records they need.</p>
+      <div className="mt-8 flex flex-wrap justify-center gap-4">
+        <Link href="/auth/login" className="rounded-lg bg-purple-600 px-7 py-3 font-semibold text-white hover:bg-purple-700 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-purple-400">Sign in</Link>
+        <Link href="/#how-it-works" className="rounded-lg border border-white/20 px-7 py-3 font-semibold hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-purple-400">See how it works</Link>
+      </div>
+      <div className="mx-auto mt-14 grid max-w-4xl gap-6 rounded-2xl border border-purple-400/20 bg-[#141421] p-7 text-left shadow-2xl md:grid-cols-3">
+        {[{ icon: ClipboardList, title: 'Prepare the lecture', text: 'Teacher selects the cohort and creates a lecture.' }, { icon: QrCode, title: 'Take attendance', text: 'Students scan the code shown during the active session.' }, { icon: BarChart3, title: 'Review the record', text: 'Teacher reviews the roster; students check their history.' }].map(({ icon: Icon, title, text }) => <div key={title}>
+          <Icon aria-hidden="true" className="mb-4 h-8 w-8 text-purple-400" />
+          <h2 className="mb-2 text-lg font-semibold">{title}</h2>
+          <p className="text-sm leading-relaxed text-gray-400">{text}</p>
+        </div>)}
+      </div>
+    </div>
+  </section>;
+}
