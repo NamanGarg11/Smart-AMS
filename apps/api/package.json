@@ -16,7 +16,9 @@
     "contract:generate": "openapi-typescript ../../docs/api/openapi.yaml -o ../../packages/contracts/src/api.d.ts",
     "contract:check": "node scripts/planner-contract.js && openapi-typescript ../../docs/api/openapi.yaml -o ../../packages/contracts/src/api.d.ts --check",
     "perf:local": "node --max-old-space-size=384 scripts/performance/runner.js",
-    "perf:test-fixtures": "node --max-old-space-size=384 scripts/performance/test-fixtures.js"
+    "perf:test-fixtures": "node --max-old-space-size=384 scripts/performance/test-fixtures.js",
+    "recovery:local": "node --max-old-space-size=384 scripts/recovery/runner.js",
+    "recovery:test": "node --max-old-space-size=384 scripts/recovery/archive.integration.js && node --test scripts/recovery/runner.integration.js"
   },
   "keywords": [],
   "author": "",

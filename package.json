@@ -15,6 +15,8 @@
     "contract:generate": "npm run contract:generate --prefix apps/api",
     "contract:check": "npm run contract:check --prefix apps/api",
     "perf:local": "npm run --silent perf:local --prefix apps/api --",
-    "perf:test-fixtures": "npm run --silent perf:test-fixtures --prefix apps/api"
+    "perf:test-fixtures": "npm run --silent perf:test-fixtures --prefix apps/api",
+    "recovery:local": "npm run --silent recovery:local --prefix apps/api --",
+    "recovery:test": "npm run --silent recovery:test --prefix apps/api"
   }
 }

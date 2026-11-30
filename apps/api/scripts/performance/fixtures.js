@@ -8,10 +8,11 @@ import { runRoot } from './config.js';
 import { baselineVolume, volumeRecipe, boundedBatches, fixtureId, assertBaselineSpace } from './volume.js';
 import { performance } from 'node:perf_hooks';
 
-const ownership = new WeakSet();
-const assertOwned = owned => { if (!ownership.has(owned)) throw new Error('Only this harness may own fixture databases'); };
+const ownership = new WeakSet(), recoveryOwnership = new WeakSet();
+export const assertOwned = owned => { if (!ownership.has(owned)) throw new Error('Only this harness may own fixture databases'); };
+export const assertRecoveryOwned = owned => { assertOwned(owned); if (!recoveryOwnership.has(owned)) throw new Error('Recovery requires TTL-disabled owned database'); return owned.db; };
 
-export async function createOwnedDatabase({ volume } = {}) {
+export async function createOwnedDatabase({ volume, recovery = false } = {}) {
   // mongodb-memory-server resolves MONGOMS_* before explicit options. Ignore all
   // inherited overrides so systemBinary/ports/paths cannot redirect this run.
   for (const key of Object.keys(process.env)) if (key.startsWith('MONGOMS_')) delete process.env[key];
@@ -35,22 +36,27 @@ export async function createOwnedDatabase({ volume } = {}) {
     await mkdir(dbPath);
     replica = new MongoMemoryReplSet({
       binary: { version: '8.2.6', downloadDir: '/tmp/sih-mongodb-binaries' },
-      instanceOpts: [{ dbPath, args: ['--wiredTigerCacheSizeGB', '0.25'] }],
+      instanceOpts: [{ dbPath, args: ['--wiredTigerCacheSizeGB', '0.25', ...(recovery ? ['--setParameter', 'ttlMonitorEnabled=false'] : [])] }],
       replSet: { count: 1, storageEngine: 'wiredTiger', dbName: databaseName },
     });
     await replica.start();
     const uri = replica.getUri(databaseName);
-    client = new mongoose.mongo.MongoClient(uri, { maxPoolSize: 5, serverSelectionTimeoutMS: 5000 });
+    client = new mongoose.mongo.MongoClient(uri, { maxPoolSize: 5, serverSelectionTimeoutMS: 5000,
+      ...(recovery ? { connectTimeoutMS: 5000, socketTimeoutMS: 10000, waitQueueTimeoutMS: 1000 } : {}) });
     await client.connect();
     const db = client.db(databaseName);
     const migration = await migrateIndexes(db, { apply: true });
     if (!migration.applied) throw new Error('Owned empty database migration blocked');
     const owned = { db, uri, directory, close, freeDiskBytesBeforeSeed, indexes: {} };
     ownership.add(owned);
+    if (recovery) {
+      if ((await db.admin().command({ getParameter: 1, ttlMonitorEnabled: 1 })).ttlMonitorEnabled !== false) throw new Error('TTL monitor is enabled');
+      recoveryOwnership.add(owned);
+    }
     for (const name of ['users', 'lectures', 'attendances', 'qrsessions', 'authsessions', 'requestcounters']) {
       owned.indexes[name] = (await db.collection(name).indexes()).map(i => ({ name: i.name, unique: Boolean(i.unique) }));
     }
-    return owned;
+    return Object.freeze(owned);
   } catch (error) { await close(); throw error; }
 }
 

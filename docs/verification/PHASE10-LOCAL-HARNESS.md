@@ -50,3 +50,5 @@ Full 10k/100k/1m synthetic volume and realistic skew; 1,000 active users for 60 
 Rollback removes the harness scripts/tests/commands/docs only; no product route or schema was changed. Owner: repository maintainer. Cleanup affects only the harness-owned API children, replica set and temporary directory. Privacy/data/publication and deployment approvals remain separate unresolved gates.
 
 Subsequent bounded slice: [full-volume fixtures and strict per-route gates](PHASE10-FULL-VOLUME.md) were delivered and independently verified later on 2026-11-30. That evidence advances the full-volume fixture item above; the smaller datasets and measurements in this historical report remain unchanged. Sustained-load, managed recovery and release-capacity gates remain open.
+
+Subsequent recovery preparation: [small owned synthetic logical recovery](LOCAL-RECOVERY.md) was independently verified separately from load testing. It advances local archive/restore evidence only; provider backup/PITR, full-volume recovery, agreed RPO/RTO and full M4 acceptance remain open.
