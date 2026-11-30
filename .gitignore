@@ -34,3 +34,6 @@
 /backups/
 *.dump
 *.archive
+
+# Sanitized local performance reports (never fixtures or dumps).
+/artifacts/
