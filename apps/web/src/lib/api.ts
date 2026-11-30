@@ -1,3 +1,4 @@
+import type { operations } from '../../../../packages/contracts/src/api';
 import axios, { AxiosError, CanceledError, type InternalAxiosRequestConfig } from 'axios';
 import type { RegistrationInput, LectureInput, QueryParams } from '@/types';
 
@@ -119,7 +120,7 @@ export const lectureApi = {
 
 // Attendance API
 export const attendanceApi = {
-  getPlanner: (params: QueryParams, signal?: AbortSignal) => api.get('/api/attendance/planner', { params, signal }),
+  getPlanner: (params: operations['getAttendancePlanner']['parameters']['query'], signal?: AbortSignal) => api.get<operations['getAttendancePlanner']['responses'][200]['content']['application/json']>('/api/attendance/planner', { params, signal }),
   mark: (qrData: string, signal?: AbortSignal) => api.post('/api/attendance/mark', { qrData }, { signal, timeout: 10000 }),
   getStudentHistory: (params?: QueryParams, signal?: AbortSignal) => api.get('/api/attendance/student', { params, signal }),
   getLectureAttendance: (lectureId: string, signal?: AbortSignal) => api.get(`/api/attendance/lecture/${lectureId}`, { signal }),

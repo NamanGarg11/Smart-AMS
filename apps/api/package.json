@@ -12,7 +12,9 @@
     "audit:data": "node scripts/audit-data.js",
     "audit:boundaries": "node scripts/audit-boundaries.js",
     "migrate:indexes": "node scripts/migrate-indexes.js",
-    "reconcile:sessions": "node scripts/reconcile-sessions.js"
+    "reconcile:sessions": "node scripts/reconcile-sessions.js",
+    "contract:generate": "openapi-typescript ../../docs/api/openapi.yaml -o ../../packages/contracts/src/api.d.ts",
+    "contract:check": "node scripts/planner-contract.js && openapi-typescript ../../docs/api/openapi.yaml -o ../../packages/contracts/src/api.d.ts --check"
   },
   "keywords": [],
   "author": "",
@@ -28,9 +30,12 @@
     "uuid": "^13.0.2"
   },
   "devDependencies": {
+    "ajv": "8.20.0",
     "mongodb-memory-server-core": "^11.4.0",
     "nodemon": "^3.1.10",
-    "typescript": "5.9.2"
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.2",
+    "yaml": "2.9.1"
   },
   "private": true,
   "engines": {

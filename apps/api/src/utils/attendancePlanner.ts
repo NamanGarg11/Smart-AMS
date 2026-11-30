@@ -1,3 +1,5 @@
+import type { components } from '../../../../packages/contracts/src/api.d.ts';
+
 export type AttendancePlannerInput = {
   attended: number;
   total: number;
@@ -6,19 +8,8 @@ export type AttendancePlannerInput = {
   hasUnknownHistory?: boolean;
 };
 
-export type AttendanceForecastStatus = 'at_target' | 'below_target' | 'unreachable' | 'no_history' | 'incomplete_history';
-
-export type AttendanceForecast = {
-  targetPercent: number;
-  attendedClasses: number;
-  totalClasses: number;
-  remainingClasses: number | null;
-  maxAdditionalMisses: number | null;
-  recoveryClasses: number | null;
-  canReachTargetWithinScenario: boolean | null;
-  forecastOnly: true;
-  status: AttendanceForecastStatus;
-};
+export type AttendanceForecast = components['schemas']['AttendanceForecast'];
+export type AttendanceForecastStatus = components['schemas']['AttendanceForecastStatus'];
 
 const invalid = () => Object.assign(new Error('Enter a target between 0.01 and 100 percent and a whole remaining-class count from 0 to 1000000'), { status: 400 });
 

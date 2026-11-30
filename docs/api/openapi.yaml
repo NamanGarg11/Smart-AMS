@@ -1,0 +1,324 @@
+openapi: 3.1.0
+info:
+  title: Smart Attendance public API — planner slice
+  version: 0.1.0
+  description: >-
+    Partial public wire contract covering only GET /api/attendance/planner.
+    Other authentication, lecture, report, override and QR operations remain outside
+    this document. MongoDB documents and private identity/evidence fields are not DTOs.
+paths:
+  /api/attendance/planner:
+    get:
+      operationId: getAttendancePlanner
+      summary: Forecast the signed-in student's attendance margin
+      description: >-
+        Student sessions only. History comes from completed eligible lectures with
+        frozen rosters; present and late count as attended. Unknown historical
+        enrollment withholds advice, including gaps outside a selected subject.
+        remainingClasses is a hypothetical scenario, not a verified timetable.
+        This safe GET needs no CSRF token or Origin header; a supplied disallowed
+        Origin is rejected by CORS before API privacy headers are applied.
+        Only targetPercent, remainingClasses and subject are consumed. Other query
+        keys (including studentId, attended, total, page and date filters) are
+        historically ignored; they cannot establish identity or historical counts.
+        Repeated consumed query keys become non-string values and return 400.
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: targetPercent
+          in: query
+          required: true
+          description: >-
+            Decimal string from 0.01 through 100 inclusive, at most two fractional
+            digits and one to three integer digits. Leading zeros are accepted
+            within that three-digit limit. No whitespace, sign or exponent.
+          schema:
+            type: string
+            pattern: '^(?:100(?:\.0{1,2})?|0{0,2}[1-9](?:\.\d{1,2})?|0?[1-9]\d(?:\.\d{1,2})?|0{1,3}\.(?:0[1-9]|[1-9]\d?))$'
+          example: '75'
+        - name: remainingClasses
+          in: query
+          required: false
+          description: >-
+            Whole decimal string from 0 through 1000000 inclusive. Leading zeros
+            are accepted, with no length cap in the current server validator.
+            Omission means unknown; an empty string, sign, whitespace, fraction
+            or exponent is invalid.
+          schema:
+            type: string
+            pattern: '^0*(?:[0-9]{1,6}|1000000)$'
+          example: '10'
+        - name: subject
+          in: query
+          required: false
+          description: >-
+            Case-insensitive literal substring, not a regular expression. The
+            server does not trim whitespace; empty string applies no filter.
+            Limit is 100 JavaScript UTF-16 code units (JSON Schema maxLength counts
+            Unicode code points, so non-BMP input can reach the server limit sooner).
+            The current browser UI trims this value before sending it.
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        '200':
+          description: Forecast only; never permission to miss a class.
+          headers: &privacyHeaders
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            X-Robots-Tag:
+              $ref: '#/components/headers/NoRobots'
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlannerResponse'
+        '400':
+          description: Invalid planner query, or malformed JSON if a GET body was supplied.
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequest'
+        '401':
+          description: Missing, expired, revoked or otherwise invalid session.
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Unauthenticated'
+        '403':
+          description: >-
+            Authenticated role is not student, or a supplied Origin is disallowed.
+            CORS rejection precedes the API no-store/noindex middleware, so those
+            two headers are absent on that rejection. X-Request-ID remains present.
+          headers:
+            Cache-Control:
+              required: false
+              schema: { type: string, const: no-store }
+            X-Robots-Tag:
+              required: false
+              schema: { type: string, const: 'noindex, nofollow' }
+            X-Request-ID:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Forbidden'
+        '413':
+          description: A supplied GET body exceeds the global 64 KiB parser limit.
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayloadTooLarge'
+        '429':
+          description: Shared per-account read quota exceeded (180 per fixed minute).
+          headers:
+            <<: *privacyHeaders
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimited'
+        '503':
+          description: >-
+            Database not ready/draining, request counter unavailable, or session
+            authority unavailable. Retry-After is 1 for readiness/counter failures;
+            session-authority failures do not set it. Cookies are not cleared.
+          headers:
+            <<: *privacyHeaders
+            Retry-After:
+              required: false
+              description: Present on readiness/counter errors; absent on session-authority failure.
+              schema: { type: string, pattern: '^[1-9][0-9]*$' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Unavailable'
+        '504':
+          description: The API response budget expired; the connection is closed.
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestTimeout'
+        '500':
+          description: >-
+            Planner failure has no body requestId. The global unexpected-error
+            handler includes requestId. Both have an X-Request-ID response header.
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerError'
+components:
+  securitySchemes:
+    productionSession:
+      type: apiKey
+      in: cookie
+      name: __Host-session
+      description: Production HttpOnly Secure SameSite=Lax host-only cookie, Path=/.
+    developmentSession:
+      type: apiKey
+      in: cookie
+      name: attendance_session
+      description: Non-production HttpOnly SameSite=Lax cookie, Path=/. Only the configured environment's cookie name is accepted.
+  headers:
+    NoStore:
+      required: true
+      description: Set on requests reaching API middleware; absent for earlier CORS rejection.
+      schema: { type: string, const: no-store }
+    NoRobots:
+      required: true
+      description: Set on requests reaching API middleware; absent for earlier CORS rejection.
+      schema: { type: string, const: 'noindex, nofollow' }
+    RequestId:
+      required: true
+      description: Generated request correlation ID, also used in safe server logs.
+      schema: { type: string }
+    RetryAfter:
+      required: true
+      description: Positive integer number of seconds before an explicit retry; always present for 429.
+      schema: { type: string, pattern: '^[1-9][0-9]*$' }
+  schemas:
+    AttendanceForecastStatus:
+      type: string
+      enum: [at_target, below_target, unreachable, no_history, incomplete_history]
+    AttendanceForecast:
+      type: object
+      additionalProperties: false
+      required: [targetPercent, attendedClasses, totalClasses, remainingClasses, maxAdditionalMisses, recoveryClasses, canReachTargetWithinScenario, forecastOnly, status]
+      description: >-
+        no_history and incomplete_history leave all advice fields null.
+        at_target has recoveryClasses=0; maxAdditionalMisses is scenario-capped.
+        below_target has finite recoveryClasses. unreachable means past absences
+        prevent recovery to 100%, so recoveryClasses=null and maxAdditionalMisses=0.
+        canReachTargetWithinScenario is null without a scenario or with unknown/empty
+        history; otherwise it reports reachability within the hypothetical count.
+      properties:
+        targetPercent: { type: number, minimum: 0.01, maximum: 100 }
+        attendedClasses: { type: integer, minimum: 0 }
+        totalClasses: { type: integer, minimum: 0 }
+        remainingClasses: { type: [integer, 'null'], minimum: 0, maximum: 1000000 }
+        maxAdditionalMisses: { type: [integer, 'null'], minimum: 0 }
+        recoveryClasses: { type: [integer, 'null'], minimum: 0 }
+        canReachTargetWithinScenario: { type: [boolean, 'null'] }
+        forecastOnly: { type: boolean, const: true }
+        status:
+          $ref: '#/components/schemas/AttendanceForecastStatus'
+    PlannerCoverage:
+      type: object
+      additionalProperties: false
+      required: [scope, timezone, legacyRecords, orphanRecords, legacyCohortLectures, hasUnknownHistory]
+      properties:
+        scope: { type: string, const: known_frozen_rosters }
+        timezone: { type: string, const: Asia/Kolkata }
+        legacyRecords: { type: integer, minimum: 0 }
+        orphanRecords: { type: integer, minimum: 0 }
+        legacyCohortLectures: { type: integer, minimum: 0 }
+        hasUnknownHistory:
+          type: boolean
+          description: Includes unfiltered baseline gaps even when subject-filtered counts above are zero.
+    PlannerResponse:
+      type: object
+      additionalProperties: false
+      required: [success, data]
+      properties:
+        success: { type: boolean, const: true }
+        data:
+          type: object
+          additionalProperties: false
+          required: [forecast, coverage, assumptions]
+          properties:
+            forecast:
+              $ref: '#/components/schemas/AttendanceForecast'
+            coverage:
+              $ref: '#/components/schemas/PlannerCoverage'
+            assumptions:
+              type: array
+              minItems: 4
+              maxItems: 4
+              items:
+                type: string
+                enum:
+                  - Completed eligible lectures only
+                  - Present and late count as attended
+                  - The remaining-class count is your hypothetical scenario, not a verified schedule
+                  - Forecast only; follow your institution's attendance rules
+    BadRequest:
+      type: object
+      additionalProperties: false
+      required: [success, message]
+      properties:
+        success: { type: boolean, const: false }
+        message:
+          type: string
+          enum: ['Enter a valid target, subject and whole remaining-class count', Invalid JSON body]
+    Unauthenticated:
+      type: object
+      additionalProperties: false
+      required: [success, message]
+      properties:
+        success: { type: boolean, const: false }
+        message:
+          type: string
+          enum: [Sign in is required, Session is no longer valid. Sign in again, Access denied. Please authenticate first.]
+    Forbidden:
+      type: object
+      additionalProperties: false
+      required: [success, message]
+      properties:
+        success: { type: boolean, const: false }
+        message: { type: string, pattern: '^(Origin is not allowed|Access denied\. .+s are not allowed to access this resource\.)$' }
+    PayloadTooLarge:
+      type: object
+      additionalProperties: false
+      required: [success, message]
+      properties:
+        success: { type: boolean, const: false }
+        message: { type: string, const: Request body is too large }
+    RateLimited:
+      type: object
+      additionalProperties: false
+      required: [success, code, message]
+      properties:
+        success: { type: boolean, const: false }
+        code: { type: string, const: RATE_LIMITED }
+        message: { type: string, const: Too many requests. Wait before explicitly retrying }
+    Unavailable:
+      type: object
+      additionalProperties: false
+      required: [success, message]
+      properties:
+        success: { type: boolean, const: false }
+        message:
+          type: string
+          enum: [Service temporarily unavailable, Request service temporarily unavailable, Session service temporarily unavailable]
+    RequestTimeout:
+      type: object
+      additionalProperties: false
+      required: [success, code, requestId, message]
+      properties:
+        success: { type: boolean, const: false }
+        code: { type: string, const: REQUEST_TIMEOUT }
+        requestId: { type: string }
+        message: { type: string, const: Request timed out. Check the result before retrying }
+    ServerError:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [success, message]
+          properties:
+            success: { type: boolean, const: false }
+            message: { type: string, const: Unable to calculate attendance forecast }
+        - type: object
+          additionalProperties: false
+          required: [success, message, requestId]
+          properties:
+            success: { type: boolean, const: false }
+            message: { type: string, const: Internal server error }
+            requestId: { type: string }

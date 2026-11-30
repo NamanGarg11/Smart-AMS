@@ -61,7 +61,9 @@ npm run typecheck
 
 `npm test` starts a disposable MongoDB 8.2.6 replica set and loopback HTTP server using synthetic fixtures. It does not connect to the application's configured database. The first run downloads a platform binary to `/tmp/sih-mongodb-binaries`; it needs download access, compatible MongoDB system libraries, and permission to start local processes/listeners. Later runs reuse that binary. The [CI workflow](.github/workflows/checks.yml) caches it by MongoDB version, runner architecture and Ubuntu version, alongside npm lockfile caches. Hosted CI has not yet been run; local evidence is below.
 
-API type checking currently covers only the typed planner policy and its compile-only contract fixture. Root `npm run typecheck` runs this check, then the frontend check. The remaining JavaScript API modules are outside that static-checking boundary.
+The canonical [partial OpenAPI contract](docs/api/openapi.yaml) currently covers only `GET /api/attendance/planner`. Run root `npm run contract:generate` after a schema edit and `npm run contract:check` to validate JSON Schemas and detect generated-type drift. The API policy, typed Axios planner response and planner UI use [generated type-only transport declarations](packages/contracts/README.md). Independent local verification passed API 190/web 13 tests, contract/type/lint/build checks, production-only native imports/app composition and all 79 production Chromium checks; clean API install/audit found zero vulnerabilities. See [planner contract verification](docs/verification/PLANNER-CONTRACT.md) for scope, commands and limits. Full auth/lecture/report/QR contracts and Phase 8 acceptance remain open.
+
+API type checking currently covers only the typed planner policy, its generated transport type dependency and its compile-only contract fixture. Root `npm run typecheck` runs this check, then the frontend check. The remaining JavaScript API modules are outside that static-checking boundary.
 
 From `apps/web`:
 

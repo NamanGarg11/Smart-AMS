@@ -1,19 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type { components } from '../../../../../packages/contracts/src/api';
 import { attendanceApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/errors';
 
-interface Forecast {
-  status: 'at_target' | 'below_target' | 'unreachable' | 'no_history' | 'incomplete_history';
-  attendedClasses: number;
-  totalClasses: number;
-  targetPercent: number;
-  remainingClasses: number | null;
-  maxAdditionalMisses: number | null;
-  recoveryClasses: number | null;
-  canReachTargetWithinScenario: boolean | null;
-}
+type Forecast = components['schemas']['AttendanceForecast'];
 
 function explanation(result: Forecast) {
   if (result.status === 'incomplete_history') return 'Historical enrollment is incomplete. Ask your teacher to review the records before relying on a forecast.';

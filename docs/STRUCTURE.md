@@ -15,7 +15,7 @@ The repository follows CPMS Platform's `apps/` convention, scaled to the two app
 │   │   │   ├── models/
 │   │   │   ├── routes/
 │   │   │   └── utils/          # Existing domain/query helpers
-│   │   ├── scripts/            # Audits, migrations, reconciliation
+│   │   ├── scripts/            # Audits, migrations, reconciliation, contract checks
 │   │   ├── tests/              # Synthetic fixtures and API checks
 │   │   ├── .env.example
 │   │   ├── package.json
@@ -32,7 +32,11 @@ The repository follows CPMS Platform's `apps/` convention, scaled to the two app
 │       ├── .env.example
 │       ├── package.json
 │       └── package-lock.json
-├── docs/                       # ADRs, operations and verification evidence
+├── packages/
+│   └── contracts/              # Generated type-only public transport source
+│       ├── README.md
+│       └── src/api.d.ts
+├── docs/                       # Canonical partial OpenAPI, ADRs and evidence
 ├── .github/workflows/          # Application checks
 ├── AGENTS.md                   # Contributor workflow
 ├── PLAN.md                     # Approved roadmap and remaining decisions
@@ -46,6 +50,7 @@ The repository follows CPMS Platform's `apps/` convention, scaled to the two app
 - Keep environment files in each application's root, alongside its `.env.example`. Forwarded npm commands run in that directory, so dotenv and Next.js retain their existing configuration lookup. Operational API commands run with `npm run <command> --prefix apps/api`.
 - Keep runtime API code under `apps/api/src`; tests and maintenance commands must not become startup imports. Preserve the current route and policy boundaries. This organization does not complete the later service extraction or TypeScript work in [the execution roadmap](EXECUTION.md).
 - Keep Next.js route files under `apps/web/src/app`; reusable components belong to the corresponding existing component folder. Only add shared packages when two applications actually need them.
+- `packages/contracts/src/api.d.ts` is intentionally tracked generated source shared by API and web through type-only imports. Its canonical source is [the partial OpenAPI contract](api/openapi.yaml); use root `npm run contract:generate` and `npm run contract:check`. This folder has no runtime package, workspace registration or dependency install; both application lockfiles remain independent.
 - Generated builds, installed dependencies, browser traces, local database exports, private keys and local environment/configuration files are ignored centrally. Commit environment examples with placeholders only. Ignore rules do not sanitize arbitrary files: review staged content before every commit and keep real student data out of the repository.
 
 ## Path changes

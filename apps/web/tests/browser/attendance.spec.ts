@@ -1,3 +1,4 @@
+import type { components } from '../../../../packages/contracts/src/api';
 import { test, expect, Page } from '@playwright/test';
 
 const student = { id: 'student-fixture', name: 'Synthetic Student', role: 'student',
@@ -5,6 +6,16 @@ const student = { id: 'student-fixture', name: 'Synthetic Student', role: 'stude
 const history = { attendance: [], statistics: { totalClasses: 10, presentClasses: 7, lateClasses: 2,
   attendedClasses: 9, absentClasses: 1, attendancePercentage: 90 },
   coverage: { hasUnknownHistory: false }, pagination: { current: 1, pages: 1, total: 0 } };
+
+// Intercepted planner fixtures compile against the same generated public DTO.
+const plannerResponse = (forecast: components['schemas']['AttendanceForecast'], hasUnknownHistory = false): components['schemas']['PlannerResponse'] => ({
+  success: true,
+  data: { forecast, coverage: { scope: 'known_frozen_rosters', timezone: 'Asia/Kolkata',
+    legacyRecords: 0, orphanRecords: 0, legacyCohortLectures: hasUnknownHistory ? 1 : 0, hasUnknownHistory },
+  assumptions: ['Completed eligible lectures only', 'Present and late count as attended',
+    'The remaining-class count is your hypothetical scenario, not a verified schedule',
+    "Forecast only; follow your institution's attendance rules"] },
+});
 
 async function signIn(page: Page) {
   await page.route('**/api/auth/csrf', route => route.fulfill({ json: { success: true, data: { csrfToken: 'C'.repeat(43) } } }));
@@ -19,10 +30,11 @@ test('student planner submits a chosen scenario and shows a forecast with an exp
     const query = new URL(route.request().url()).searchParams;
     expect(query.get('targetPercent')).toBe('75');
     expect(query.get('remainingClasses')).toBe('1');
-    return route.fulfill({ json: { success: true, data: { forecast: {
+    return route.fulfill({ json: plannerResponse({
       status: 'at_target', totalClasses: 10, attendedClasses: 9, targetPercent: 75,
       maxAdditionalMisses: 1, recoveryClasses: 0, remainingClasses: 1, forecastOnly: true,
-    }, coverage: { hasUnknownHistory: false } } } });
+      canReachTargetWithinScenario: true,
+    }) });
   });
   await page.goto('/student/dashboard');
   await expect(page.getByRole('heading', { name: 'Can I skip?' })).toBeVisible();
@@ -40,9 +52,9 @@ test('planner withholds advice for unknown history and allows retry after API fa
   let attempt = 0;
   await page.route('**/api/attendance/planner*', route => {
     if (attempt++ === 0) return route.fulfill({ status: 503, json: { success: false, message: 'Service temporarily unavailable' } });
-    return route.fulfill({ json: { success: true, data: { forecast: { status: 'incomplete_history',
-      totalClasses: 10, attendedClasses: 9, targetPercent: 75, maxAdditionalMisses: null, recoveryClasses: null },
-      coverage: { hasUnknownHistory: true } } } });
+    return route.fulfill({ json: plannerResponse({ status: 'incomplete_history',
+      totalClasses: 10, attendedClasses: 9, targetPercent: 75, maxAdditionalMisses: null, recoveryClasses: null,
+      remainingClasses: null, canReachTargetWithinScenario: null, forecastOnly: true }, true) });
   });
   await page.goto('/student/dashboard');
   await page.getByRole('button', { name: 'Calculate forecast' }).click();

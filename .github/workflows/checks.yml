@@ -25,6 +25,7 @@ jobs:
           path: /tmp/sih-mongodb-binaries
           key: mongodb-8.2.6-ubuntu-24.04-${{ runner.arch }}
       - run: npm ci
+      - run: npm run contract:check
       - run: npm run typecheck
       - run: npm audit --audit-level=high
       - run: npm test
