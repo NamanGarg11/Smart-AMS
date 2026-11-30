@@ -4,23 +4,29 @@ import { useAuth } from '@/context/AuthContext';
 import { Navigation } from '@/components/layout/Navigation';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { lectureApi } from '@/lib/api';
 import { useRouter } from 'next/navigation';
-import toast from 'react-hot-toast';
+import { toast } from 'sonner';
+import { attendanceDay } from '@/lib/dates';
 import { BookOpen, Calendar, Users, User, Building } from 'lucide-react';
 
 export default function CreateLecturePage() {
   const { user } = useAuth();
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const errorRef = useRef<HTMLDivElement>(null);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   const [formData, setFormData] = useState({
     lectureNumber: '',
     lectureName: '',
     subject: '',
     class: '',
     section: '',
-    date: new Date().toISOString().split('T')[0], // Today's date
+    date: attendanceDay(),
     startTime: '',
     endTime: ''
   });
@@ -34,18 +40,33 @@ export default function CreateLecturePage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (pending.current) return;
+    const bounds = { lectureNumber: [1, 50], lectureName: [3, 100], subject: [1, 100], class: [1, 100], section: [1, 50] };
+    for (const [field, [min, max]] of Object.entries(bounds)) {
+      const length = formData[field as keyof typeof bounds].trim().length;
+      if (length < min || length > max) { setError(`Please check the text fields: use ${min}–${max} characters for ${field}.`); return; }
+    }
+    if (formData.endTime <= formData.startTime) {
+      setError('End time must be later than start time on the same day. Overnight lectures are not supported.');
+      return;
+    }
+    const controller = new AbortController();
+    pending.current = controller;
+    setError('');
     setIsSubmitting(true);
-
     try {
-      const response = await lectureApi.create(formData);
-      if (response.data.success) {
-        toast.success('✅ Lecture created successfully!');
-        router.push('/teacher/lectures');
-      }
-    } catch (error: unknown) {
-      toast.error(getErrorMessage(error, 'Failed to create lecture'));
+      const response = await lectureApi.create(formData, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!response.data.success) throw new Error('Lecture creation could not be confirmed');
+      toast.success('✅ Lecture created successfully!');
+      router.push('/teacher/lectures');
+    } catch (failure: unknown) {
+      if (controller.signal.aborted) return;
+      const message = getErrorMessage(failure, 'Lecture creation could not be confirmed');
+      setError(`${message}. Review your lectures to check whether this lecture was created before explicitly retrying. Cancelling a request does not guarantee it was undone.`);
+      toast.error(message);
     } finally {
-      setIsSubmitting(false);
+      if (!controller.signal.aborted) { pending.current = null; setIsSubmitting(false); }
     }
   };
 
@@ -65,53 +86,32 @@ export default function CreateLecturePage() {
     <div className="min-h-screen bg-[#0a0b14] text-gray-100">
       <Navigation />
       
-      {/* Header */}
-      {/* <div className="bg-[#141526] backdrop-blur-xl border-b border-[#2a2b45] sticky top-0 z-10">
-        <div className="max-w-6xl mx-auto px-6 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <div className="w-10 h-10 bg-gradient-to-br from-purple-500 to-pink-600 rounded-xl flex items-center justify-center">
-                <BookOpen className="w-5 h-5 text-white" />
-              </div>
-              <div>
-                <h1 className="text-2xl font-bold bg-gradient-to-r from-white to-gray-300 bg-clip-text text-transparent">
-                  Create New Lecture
-                </h1>
-                <p className="text-sm text-gray-400">
-                  Set up a new lecture session for attendance tracking
-                </p>
-              </div>
-            </div>
-            <Link href="/teacher/lectures">
-              <Button className="bg-[#1e1f36] hover:bg-[#262845] text-gray-300 border border-[#2a2b45] flex items-center space-x-2">
-                <ArrowLeft className="w-4 h-4" />
-                <span>Back to Lectures</span>
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </div> */}
-
       <div className="max-w-6xl mx-auto py-8 px-6">
+        <h1 className="mb-6 text-3xl font-bold text-white">Create New Lecture</h1>
         <div className="bg-[#1e1f36] border border-[#2a2b45] shadow-xl rounded-2xl overflow-hidden">
-          <form onSubmit={handleSubmit} className="p-8 space-y-8">
+          <form onSubmit={handleSubmit} aria-busy={isSubmitting} aria-describedby={error ? 'lecture-error' : undefined} className="p-8 space-y-8">
+            {error && <div id="lecture-error" ref={errorRef} tabIndex={-1} role="alert" className="rounded-xl border border-red-400 bg-red-950/40 p-4 text-red-200">{error}</div>}
+            {isSubmitting && <p role="status" className="text-purple-200">Creating lecture… Please wait for confirmation.</p>}
             {/* Basic Information */}
             <div className="space-y-6">
               <div className="flex items-center space-x-3 mb-6">
                 <div className="w-8 h-8 bg-purple-500/20 rounded-lg flex items-center justify-center">
                   <BookOpen className="w-4 h-4 text-purple-400" />
                 </div>
-                <h3 className="text-xl font-semibold text-white">Lecture Information</h3>
+                <h2 className="text-xl font-semibold text-white">Lecture Information</h2>
               </div>
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-2">
-                  <label className="block text-sm font-medium text-gray-300">
-                    Lecture Number <span className="text-red-400">*</span>
+                  <label htmlFor="lecture-lectureNumber" className="block text-sm font-medium text-gray-300">
+                    Lecture Number <span aria-hidden="true" className="text-red-400">*</span>
                   </label>
                   <input
                     type="text"
+                    id="lecture-lectureNumber"
                     name="lectureNumber"
+                    minLength={1}
+                    maxLength={50}
                     required
                     value={formData.lectureNumber}
                     onChange={handleChange}
@@ -121,12 +121,15 @@ export default function CreateLecturePage() {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="block text-sm font-medium text-gray-300">
-                    Subject <span className="text-red-400">*</span>
+                  <label htmlFor="lecture-subject" className="block text-sm font-medium text-gray-300">
+                    Subject <span aria-hidden="true" className="text-red-400">*</span>
                   </label>
                   <input
                     type="text"
+                    id="lecture-subject"
                     name="subject"
+                    minLength={1}
+                    maxLength={100}
                     required
                     value={formData.subject}
                     onChange={handleChange}
@@ -136,12 +139,15 @@ export default function CreateLecturePage() {
                 </div>
 
                 <div className="md:col-span-2 space-y-2">
-                  <label className="block text-sm font-medium text-gray-300">
-                    Lecture Name <span className="text-red-400">*</span>
+                  <label htmlFor="lecture-lectureName" className="block text-sm font-medium text-gray-300">
+                    Lecture Name <span aria-hidden="true" className="text-red-400">*</span>
                   </label>
                   <input
                     type="text"
+                    id="lecture-lectureName"
                     name="lectureName"
+                    minLength={3}
+                    maxLength={100}
                     required
                     value={formData.lectureName}
                     onChange={handleChange}
@@ -158,17 +164,20 @@ export default function CreateLecturePage() {
                 <div className="w-8 h-8 bg-emerald-500/20 rounded-lg flex items-center justify-center">
                   <Users className="w-4 h-4 text-emerald-400" />
                 </div>
-                <h3 className="text-xl font-semibold text-white">Class Details</h3>
+                <h2 className="text-xl font-semibold text-white">Class Details</h2>
               </div>
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-2">
-                  <label className="block text-sm font-medium text-gray-300">
-                    Year <span className="text-red-400">*</span>
+                  <label htmlFor="lecture-class" className="block text-sm font-medium text-gray-300">
+                    Year <span aria-hidden="true" className="text-red-400">*</span>
                   </label>
                   <input
                     type="text"
+                    id="lecture-class"
                     name="class"
+                    minLength={1}
+                    maxLength={100}
                     required
                     value={formData.class}
                     onChange={handleChange}
@@ -178,12 +187,15 @@ export default function CreateLecturePage() {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="block text-sm font-medium text-gray-300">
-                    Section <span className="text-red-400">*</span>
+                  <label htmlFor="lecture-section" className="block text-sm font-medium text-gray-300">
+                    Section <span aria-hidden="true" className="text-red-400">*</span>
                   </label>
                   <input
                     type="text"
+                    id="lecture-section"
                     name="section"
+                    minLength={1}
+                    maxLength={50}
                     required
                     value={formData.section}
                     onChange={handleChange}
@@ -200,16 +212,19 @@ export default function CreateLecturePage() {
                 <div className="w-8 h-8 bg-blue-500/20 rounded-lg flex items-center justify-center">
                   <Calendar className="w-4 h-4 text-blue-400" />
                 </div>
-                <h3 className="text-xl font-semibold text-white">Schedule</h3>
+                <h2 className="text-xl font-semibold text-white">Schedule</h2>
               </div>
               
+              <p id="lecture-schedule-help" className="text-sm text-gray-400">All dates and times use India Standard Time (IST). End time must be later on the same day.</p>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div className="space-y-2">
-                  <label className="block text-sm font-medium text-gray-300">
-                    Date <span className="text-red-400">*</span>
+                  <label htmlFor="lecture-date" className="block text-sm font-medium text-gray-300">
+                    Date <span aria-hidden="true" className="text-red-400">*</span>
                   </label>
                   <input
                     type="date"
+                    id="lecture-date"
+                    aria-describedby="lecture-schedule-help"
                     name="date"
                     required
                     value={formData.date}
@@ -219,11 +234,13 @@ export default function CreateLecturePage() {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="block text-sm font-medium text-gray-300">
-                    Start Time <span className="text-red-400">*</span>
+                  <label htmlFor="lecture-startTime" className="block text-sm font-medium text-gray-300">
+                    Start Time <span aria-hidden="true" className="text-red-400">*</span>
                   </label>
                   <input
                     type="time"
+                    id="lecture-startTime"
+                    aria-describedby="lecture-schedule-help"
                     name="startTime"
                     required
                     value={formData.startTime}
@@ -233,11 +250,13 @@ export default function CreateLecturePage() {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="block text-sm font-medium text-gray-300">
-                    End Time <span className="text-red-400">*</span>
+                  <label htmlFor="lecture-endTime" className="block text-sm font-medium text-gray-300">
+                    End Time <span aria-hidden="true" className="text-red-400">*</span>
                   </label>
                   <input
                     type="time"
+                    id="lecture-endTime"
+                    aria-describedby="lecture-schedule-help"
                     name="endTime"
                     required
                     value={formData.endTime}
@@ -254,7 +273,7 @@ export default function CreateLecturePage() {
                 <div className="w-8 h-8 bg-orange-500/20 rounded-lg flex items-center justify-center">
                   <User className="w-4 h-4 text-orange-400" />
                 </div>
-                <h4 className="text-lg font-semibold text-white">Teacher Information</h4>
+                <h2 className="text-lg font-semibold text-white">Teacher Information</h2>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
                 <div className="flex items-center space-x-2 text-gray-300">

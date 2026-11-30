@@ -9,7 +9,7 @@ import { useParams } from 'next/navigation';
 import { attendanceApi, lectureApi } from '@/lib/api';
 import { spreadsheetCsv } from '@/lib/csv';
 import { Lecture } from '@/types';
-import toast from 'react-hot-toast';
+import { toast } from 'sonner';
 import { AttendanceChanges } from '@/components/teacher/AttendanceChanges';
 
 interface AttendanceRecord {

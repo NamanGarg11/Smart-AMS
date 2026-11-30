@@ -108,7 +108,7 @@ export const authApi = {
 
 // Lecture API
 export const lectureApi = {
-  create: (lectureData: LectureInput) => api.post('/api/lectures', lectureData),
+  create: (lectureData: LectureInput, signal?: AbortSignal) => api.post('/api/lectures', lectureData, { signal, timeout: 10000 }),
   getTeacherLectures: (params?: QueryParams, signal?: AbortSignal) => api.get('/api/lectures', { params, signal, timeout: 10000 }),
   getStudentLectures: (params?: QueryParams, signal?: AbortSignal) => api.get('/api/lectures/student', { params, signal, timeout: 10000 }),
   getLecture: (id: string) => api.get(`/api/lectures/${id}`),

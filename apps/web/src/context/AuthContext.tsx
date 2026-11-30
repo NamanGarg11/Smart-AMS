@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { User, RegistrationInput } from '@/types';
 import { authApi } from '@/lib/api';
-import toast from 'react-hot-toast';
+import { toast } from 'sonner';
 
 interface AuthContextType {
   user: User | null;
