@@ -53,16 +53,6 @@ export interface AttendanceRecord {
   markedBy: string;
 }
 
-export interface QRSession {
-  sessionId: string;
-  qrCodeDataURL: string;
-  qrData: string;
-  startTime: string;
-  endTime: string;
-  duration: number;
-  refreshInterval: number;
-}
-
 export interface ApiResponse<T> {
   success: boolean;
   message: string;
@@ -76,9 +66,7 @@ export type LoginInput = components['schemas']['LoginInput'];
 export type LectureInput = Pick<Lecture, 'lectureNumber' | 'lectureName' | 'subject' | 'class' | 'section' | 'date' | 'startTime' | 'endTime'>;
 export type QueryParams = Record<string, string | number | undefined>;
 
-export interface QRDisplayData {
-  qrCodeDataURL?: string;
-  endTime?: string;
-  tokenGeneratedAt?: string;
-  isActive?: boolean;
-}
+// UI state permits clearing a stale image while retaining the session timing.
+export type QRDisplayData = Partial<Pick<components['schemas']['QRDisplayData'],
+  'qrCodeDataURL' | 'tokenGeneratedAt' | 'isActive'> &
+  Pick<components['schemas']['QRStatusResponse']['data'], 'endTime'>>;

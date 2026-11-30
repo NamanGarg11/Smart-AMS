@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
-  title: Smart Attendance public API — planner and authentication slices
+  title: Smart Attendance public API — planner, authentication and teacher QR slices
   version: 0.1.0
   description: >-
     Partial public wire contract covering GET /api/attendance/planner and the eight
-    existing authentication/browser-session operations. Lecture, report, override
-    and QR operations remain outside this document. MongoDB documents and private identity/evidence fields are not DTOs.
+    existing authentication/browser-session operations and four teacher QR lifecycle
+    operations. Remaining lecture, report and override operations are outside this document. MongoDB documents and private identity/evidence fields are not DTOs.
 paths:
   /api/attendance/planner:
     get:
@@ -642,6 +642,339 @@ paths:
         "504":
           $ref: "#/components/responses/RequestTimeoutResponse"
 
+  /api/lectures/{id}/start-qr:
+    post:
+      operationId: startQRSession
+      summary: Start or reuse the lecture QR session
+      description: Teacher cookie authentication only. New sessions freeze roster membership but never
+        return roster rows. Active reuse returns the same session and reused=true with the
+        already-active message; new start returns reused=false. Duration is 60000 ms and
+        refreshInterval 6000 ms. Ended/cancelled/completed lectures cannot reopen. Signing
+        configuration is checked before the transaction, including reuse. Trusted Origin,
+        non-cross-site request and cookie-bound CSRF are required before parsing/authentication. No
+        request body is consumed; supplied JSON/URL-encoded bodies still pass through the global
+        parser. Successful authentication may refresh the idle session cookie after five minutes,
+        including before a later role/ownership denial.
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 24 hex digits, case-insensitive validation; Mongoose casts upper/lowercase to the same
+            ObjectId.
+          schema:
+            $ref: "#/components/schemas/QRObjectId"
+        - name: Origin
+          in: header
+          required: true
+          description: Exact configured trusted origin. Sec-Fetch-Site=cross-site is rejected even for a
+            trusted Origin.
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Cookie-bound token returned by GET /api/auth/csrf. Checked before parsing the body or
+            authenticating the account.
+          schema:
+            $ref: "#/components/schemas/CsrfToken"
+      responses:
+        "200":
+          description: Start or reuse the lecture QR session
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QRStartResponse"
+        "400":
+          description: Invalid path parameter or malformed supplied JSON.
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QRStartBadRequest"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/QRUnsafeForbiddenResponse"
+        "404":
+          description: Resource or populated lecture is missing.
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QRLectureNotFound"
+        "409":
+          description: Lecture lifecycle conflict.
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QRStartConflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/QRRateLimitedResponse"
+        "500":
+          description: Controller fallback is uncoded without body requestId; global unexpected errors include
+            requestId.
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [ success, message ]
+                    properties:
+                      success: { type: boolean, const: false }
+                      message: { type: string, enum: [ Unable to start QR session ] }
+                  - $ref: "#/components/schemas/UnexpectedServerError"
+        "503":
+          $ref: "#/components/responses/QRStartUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/QRTransactionTimeoutResponse"
+  /api/qr/refresh/{sessionId}:
+    post:
+      operationId: refreshQRToken
+      summary: Refresh the authorized teacher display
+      description: Teacher cookie authentication and lecture ownership required, including retained
+        evidence. Ended sessions return 400. HMAC display is derived with the pinned signing key
+        without business-state writes; bounded existing legacy UUID sessions rotate their token.
+        Authorized qrData/token/image are intentional display fields. Trusted Origin, non-cross-site
+        request and cookie-bound CSRF are required before parsing/authentication. No request body is
+        consumed; supplied JSON/URL-encoded bodies still pass through the global parser. Successful
+        authentication may refresh the idle session cookie after five minutes, including before a
+        later role/ownership denial.
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          description: UUID shape, case-insensitive validation without a version restriction. String lookup
+            preserves supplied case, so uppercase does not find a lowercase stored UUID.
+          schema:
+            $ref: "#/components/schemas/QRSessionId"
+        - name: Origin
+          in: header
+          required: true
+          description: Exact configured trusted origin. Sec-Fetch-Site=cross-site is rejected even for a
+            trusted Origin.
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Cookie-bound token returned by GET /api/auth/csrf. Checked before parsing the body or
+            authenticating the account.
+          schema:
+            $ref: "#/components/schemas/CsrfToken"
+      responses:
+        "200":
+          description: Refresh the authorized teacher display
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QRRefreshResponse"
+        "400":
+          description: Invalid path parameter or malformed supplied JSON; confirmed ended session.
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QRRefreshBadRequest"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/QRUnsafeForbiddenResponse"
+        "404":
+          description: Resource or populated lecture is missing.
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QRNotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/QRRateLimitedResponse"
+        "500":
+          description: Controller fallback is uncoded without body requestId; global unexpected errors include
+            requestId.
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/UnexpectedServerError"
+        "503":
+          $ref: "#/components/responses/QRRefreshUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/QRTransactionTimeoutResponse"
+  /api/qr/status/{sessionId}:
+    get:
+      operationId: getQRStatus
+      summary: Read the owned QR session status
+      description: Teacher cookie authentication and lecture ownership required. Safe GET needs no
+        Origin/CSRF token, but disallowed supplied Origin is rejected. An expired active live row may
+        transactionally stop the session. Active status includes display and currentToken; terminal
+        live-row or evidence-only status has no token, image or qrData. Retained evidence can omit
+        startTime; legacy dates may be null. startTime/stoppedAt are omitted when undefined; stoppedAt
+        is not added on expiry. Lecture is only the populated _id/teacherId/lectureName/class/section
+        projection. A missing populated lecture returns 404, another owner 403. No request body is
+        consumed; supplied JSON/URL-encoded bodies still pass through the global parser. Successful
+        authentication may refresh the idle session cookie after five minutes, including before a
+        later role/ownership denial.
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          description: UUID shape, case-insensitive validation without a version restriction. String lookup
+            preserves supplied case, so uppercase does not find a lowercase stored UUID.
+          schema:
+            $ref: "#/components/schemas/QRSessionId"
+      responses:
+        "200":
+          description: Read the owned QR session status
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QRStatusResponse"
+        "400":
+          description: Invalid path parameter or malformed supplied JSON.
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QRBadRequest"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/QRForbiddenResponse"
+        "404":
+          description: Resource or populated lecture is missing.
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QRNotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/QRRateLimitedResponse"
+        "500":
+          description: Controller fallback is uncoded without body requestId; global unexpected errors include
+            requestId.
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [ success, message ]
+                    properties:
+                      success: { type: boolean, const: false }
+                      message: { type: string, enum: [ Error fetching QR status ] }
+                  - $ref: "#/components/schemas/UnexpectedServerError"
+        "503":
+          $ref: "#/components/responses/QRUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/QRTransactionTimeoutResponse"
+  /api/qr/stop/{sessionId}:
+    post:
+      operationId: stopQR
+      summary: Stop the owned QR session idempotently
+      description: Teacher cookie authentication and lecture ownership required, including retained
+        evidence. Repeated Stop succeeds even after live QR row cleanup, with no data property. Stop
+        shares the write quota and is not quota-exempt. Trusted Origin, non-cross-site request and
+        cookie-bound CSRF are required before parsing/authentication. No request body is consumed;
+        supplied JSON/URL-encoded bodies still pass through the global parser. Successful
+        authentication may refresh the idle session cookie after five minutes, including before a
+        later role/ownership denial.
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          description: UUID shape, case-insensitive validation without a version restriction. String lookup
+            preserves supplied case, so uppercase does not find a lowercase stored UUID.
+          schema:
+            $ref: "#/components/schemas/QRSessionId"
+        - name: Origin
+          in: header
+          required: true
+          description: Exact configured trusted origin. Sec-Fetch-Site=cross-site is rejected even for a
+            trusted Origin.
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Cookie-bound token returned by GET /api/auth/csrf. Checked before parsing the body or
+            authenticating the account.
+          schema:
+            $ref: "#/components/schemas/CsrfToken"
+      responses:
+        "200":
+          description: Stop the owned QR session idempotently
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QRStopResponse"
+        "400":
+          description: Invalid path parameter or malformed supplied JSON.
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QRBadRequest"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/QRUnsafeForbiddenResponse"
+        "404":
+          description: Resource or populated lecture is missing.
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QRNotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/QRRateLimitedResponse"
+        "500":
+          description: Controller fallback is uncoded without body requestId; global unexpected errors include
+            requestId.
+          headers: *privacyHeaders
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [ success, message ]
+                    properties:
+                      success: { type: boolean, const: false }
+                      message: { type: string, enum: [ Error stopping QR session ] }
+                  - $ref: "#/components/schemas/UnexpectedServerError"
+        "503":
+          $ref: "#/components/responses/QRUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/QRTransactionTimeoutResponse"
 components:
   securitySchemes:
     productionSession:
@@ -953,6 +1286,149 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/SessionNotFound"
+    QRForbiddenResponse:
+      description: Wrong authenticated role, another teacher owns the lecture/session, or disallowed
+        Origin. CORS rejection precedes privacy headers and has only header X-Request-ID; ownership/role
+        errors have no body requestId.
+      headers:
+        Cache-Control:
+          required: false
+          schema: { type: string, const: no-store }
+        X-Robots-Tag:
+          required: false
+          schema: { type: string, const: "noindex, nofollow" }
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/CorsForbidden"
+              - $ref: "#/components/schemas/QRForbidden"
+    QRUnsafeForbiddenResponse:
+      description: Unsafe methods require trusted Origin, non-cross-site fetch and cookie-bound
+        X-CSRF-Token before parsing/authentication. Missing Origin, cross-site fetch or missing/changed
+        context gives coded CSRF_INVALID. A supplied disallowed Origin is rejected earlier by CORS,
+        with an uncoded envelope before API privacy headers. Role/ownership errors are uncoded.
+      headers:
+        Cache-Control:
+          required: false
+          schema: { type: string, const: no-store }
+        X-Robots-Tag:
+          required: false
+          schema: { type: string, const: "noindex, nofollow" }
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/CorsForbidden"
+              - $ref: "#/components/schemas/CsrfForbidden"
+              - $ref: "#/components/schemas/QRForbidden"
+    QRRateLimitedResponse:
+      description: "Shared per-account fixed minute quota: refresh/status share qr=60; start/Stop share
+        write=60. Stop is not exempt. Retry-After is positive seconds."
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/RateLimited"
+    QRTransactionTimeoutResponse:
+      description: Global response budget 504 includes matching body/header requestId; transaction
+        deadline 504 has TRANSACTION_TIMEOUT without body requestId. Review the result before retrying.
+      headers: *privacyHeaders
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/RequestTimeout"
+              - $ref: "#/components/schemas/TransactionTimeout"
+    QRStartUnavailableResponse:
+      description: "Readiness/draining and counter failures set Retry-After: 1; session-authority failure
+        retains the cookie without Retry-After. Transaction busy/uncertain errors require reviewing the
+        result. QR configuration failure is uncoded 503 without Retry-After."
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Retry-After:
+          required: false
+          description: 1 on readiness/counter failures; absent on session authority, transaction and QR
+            configuration failures.
+          schema: { type: string, const: "1" }
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/Unavailable"
+              - $ref: "#/components/schemas/TransactionUnavailable"
+              - type: object
+                additionalProperties: false
+                required: [ success, message ]
+                properties:
+                  success: { type: boolean, const: false }
+                  message: { type: string, enum: [ Unable to start QR session ] }
+    QRRefreshUnavailableResponse:
+      description: "Readiness/draining and counter failures set Retry-After: 1; session-authority failure
+        retains the cookie without Retry-After. Transaction busy/uncertain errors require reviewing the
+        result. Other refresh failures are uncoded 503 with Retry-After: 1."
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Retry-After:
+          required: false
+          description: 1 on readiness/counter failures or refresh fallback; absent on session authority,
+            transaction failures.
+          schema: { type: string, const: "1" }
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/Unavailable"
+              - $ref: "#/components/schemas/TransactionUnavailable"
+              - type: object
+                additionalProperties: false
+                required: [ success, message ]
+                properties:
+                  success: { type: boolean, const: false }
+                  message: { type: string, enum: [ QR refresh temporarily unavailable. Please retry. ] }
+    QRUnavailableResponse:
+      description: "Readiness/draining and counter failures set Retry-After: 1; session-authority failure
+        retains the cookie without Retry-After. Transaction busy/uncertain errors require reviewing the
+        result. No controller fallback 503."
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Retry-After:
+          required: false
+          description: 1 on readiness/counter failures; absent on session authority, transaction failures.
+          schema: { type: string, const: "1" }
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/Unavailable"
+              - $ref: "#/components/schemas/TransactionUnavailable"
   schemas:
     AttendanceForecastStatus:
       type: string
@@ -1755,3 +2231,328 @@ components:
           type: string
           enum:
             - Teacher accounts are institution-managed. Contact your institution
+    QRSessionId:
+      {
+        type: string,
+        pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+      }
+    QRObjectId: { type: string, pattern: "^[0-9a-fA-F]{24}$" }
+    QRDisplayToken:
+      {
+        type: string,
+        pattern: "^(?:[0-9a-f]{64}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{\
+          12})$",
+        description: "Authorized teacher display credential: hmac-v1 lowercase 64-hex token or existing
+          legacy UUID token. This does not change token/scan policy."
+      }
+    QRDisplayData:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          sessionId,
+          endTime,
+          isActive,
+          qrData,
+          qrCodeDataURL,
+          token,
+          timestamp,
+          tokenGeneratedAt,
+          tokenAge,
+          nextRotationAt,
+          refreshAfterMs,
+          needsRefresh
+        ]
+      properties:
+        sessionId:
+          $ref: "#/components/schemas/QRSessionId"
+        endTime: { type: string, description: ISO date/time serialized by JSON. }
+        isActive:
+          type: boolean
+        qrData:
+          {
+            type: string,
+            description: "Serialized scan payload intentionally authorized for this teacher display; hmac-v1
+              includes protocol, keyId, slot, teacherId and binding/timing fields. Existing legacy
+              payloads may omit protocol. Never a database document or private signing key."
+          }
+        qrCodeDataURL: { type: string, pattern: "^data:image/png;base64," }
+        token:
+          $ref: "#/components/schemas/QRDisplayToken"
+        timestamp:
+          type: integer
+        tokenGeneratedAt: { type: string, description: ISO date/time serialized by JSON. }
+        tokenAge:
+          type: number
+        nextRotationAt:
+          type: integer
+        refreshAfterMs: { type: number, minimum: 0 }
+        needsRefresh: { type: boolean, const: false }
+    QRStartData:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          sessionId,
+          endTime,
+          isActive,
+          qrData,
+          qrCodeDataURL,
+          token,
+          timestamp,
+          tokenGeneratedAt,
+          tokenAge,
+          nextRotationAt,
+          refreshAfterMs,
+          needsRefresh,
+          startTime,
+          duration,
+          refreshInterval,
+          reused
+        ]
+      properties:
+        sessionId:
+          $ref: "#/components/schemas/QRSessionId"
+        endTime: { type: string, description: ISO date/time serialized by JSON. }
+        isActive:
+          type: boolean
+        qrData:
+          {
+            type: string,
+            description: "Serialized scan payload intentionally authorized for this teacher display; hmac-v1
+              includes protocol, keyId, slot, teacherId and binding/timing fields. Existing legacy
+              payloads may omit protocol. Never a database document or private signing key."
+          }
+        qrCodeDataURL: { type: string, pattern: "^data:image/png;base64," }
+        token:
+          $ref: "#/components/schemas/QRDisplayToken"
+        timestamp:
+          type: integer
+        tokenGeneratedAt: { type: string, description: ISO date/time serialized by JSON. }
+        tokenAge:
+          type: number
+        nextRotationAt:
+          type: integer
+        refreshAfterMs: { type: number, minimum: 0 }
+        needsRefresh: { type: boolean, const: false }
+        startTime: { type: string, description: ISO date/time serialized by JSON. }
+        duration: { type: number, const: 60000 }
+        refreshInterval: { type: number, const: 6000 }
+        reused:
+          type: boolean
+    QRStartResponse:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ success, message, data ]
+          properties:
+            success: { type: boolean, const: true }
+            message: { type: string, const: QR session started successfully }
+            data:
+              allOf:
+                - $ref: "#/components/schemas/QRStartData"
+                - type: object
+                  properties:
+                    reused: { type: boolean, const: false }
+        - type: object
+          additionalProperties: false
+          required: [ success, message, data ]
+          properties:
+            success: { type: boolean, const: true }
+            message: { type: string, const: QR session already active }
+            data:
+              allOf:
+                - $ref: "#/components/schemas/QRStartData"
+                - type: object
+                  properties:
+                    reused: { type: boolean, const: true }
+    QRRefreshResponse:
+      type: object
+      additionalProperties: false
+      required: [ success, message, data ]
+      properties:
+        success: { type: boolean, const: true }
+        message: { type: string, const: QR token refreshed successfully }
+        data:
+          $ref: "#/components/schemas/QRDisplayData"
+    QRStopResponse:
+      type: object
+      additionalProperties: false
+      required: [ success, message ]
+      properties:
+        success: { type: boolean, const: true }
+        message: { type: string, const: QR session stopped successfully }
+    QRStatusLecture:
+      type: object
+      additionalProperties: false
+      required: [ _id, teacherId, lectureName, class, section ]
+      properties:
+        _id:
+          $ref: "#/components/schemas/QRObjectId"
+        teacherId:
+          $ref: "#/components/schemas/QRObjectId"
+        lectureName:
+          type: string
+        class:
+          type: string
+        section:
+          type: string
+    QRTerminalStatus:
+      type: object
+      additionalProperties: false
+      required: [ sessionId, isActive, timeRemaining, scannedCount, lecture ]
+      properties:
+        sessionId:
+          $ref: "#/components/schemas/QRSessionId"
+        isActive: { type: boolean, const: false }
+        startTime:
+          {
+            type: [ string, "null" ],
+            description: "ISO date/time serialized by JSON, or explicit null on legacy retained evidence."
+          }
+        endTime:
+          type: [ string, "null" ]
+          description: JSON ISO date/time from retained expiresAt; omitted when undefined and null when explicitly null.
+        stoppedAt:
+          {
+            type: [ string, "null" ],
+            description: "ISO date/time serialized by JSON, or explicit null on legacy retained evidence."
+          }
+        timeRemaining: { type: number, const: 0 }
+        scannedCount: { type: integer, minimum: 0 }
+        lecture:
+          $ref: "#/components/schemas/QRStatusLecture"
+    QRActiveStatus:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          sessionId,
+          endTime,
+          isActive,
+          qrData,
+          qrCodeDataURL,
+          token,
+          timestamp,
+          tokenGeneratedAt,
+          tokenAge,
+          nextRotationAt,
+          refreshAfterMs,
+          needsRefresh,
+          timeRemaining,
+          scannedCount,
+          lecture,
+          currentToken
+        ]
+      properties:
+        sessionId:
+          $ref: "#/components/schemas/QRSessionId"
+        endTime: { type: string, description: ISO date/time serialized by JSON. }
+        isActive: { type: boolean, const: true }
+        qrData:
+          {
+            type: string,
+            description: "Serialized scan payload intentionally authorized for this teacher display; hmac-v1
+              includes protocol, keyId, slot, teacherId and binding/timing fields. Existing legacy
+              payloads may omit protocol. Never a database document or private signing key."
+          }
+        qrCodeDataURL: { type: string, pattern: "^data:image/png;base64," }
+        token:
+          $ref: "#/components/schemas/QRDisplayToken"
+        timestamp:
+          type: integer
+        tokenGeneratedAt: { type: string, description: ISO date/time serialized by JSON. }
+        tokenAge:
+          type: number
+        nextRotationAt:
+          type: integer
+        refreshAfterMs: { type: number, minimum: 0 }
+        needsRefresh: { type: boolean, const: false }
+        startTime:
+          {
+            type: [ string, "null" ],
+            description: "ISO date/time serialized by JSON, or explicit null on legacy retained evidence."
+          }
+        stoppedAt:
+          {
+            type: [ string, "null" ],
+            description: "ISO date/time serialized by JSON, or explicit null on legacy retained evidence."
+          }
+        timeRemaining: { type: number, minimum: 0 }
+        scannedCount: { type: integer, minimum: 0 }
+        lecture:
+          $ref: "#/components/schemas/QRStatusLecture"
+        currentToken:
+          $ref: "#/components/schemas/QRDisplayToken"
+    QRStatusResponse:
+      type: object
+      additionalProperties: false
+      required: [ success, data ]
+      properties:
+        success: { type: boolean, const: true }
+        data:
+          oneOf:
+            - $ref: "#/components/schemas/QRActiveStatus"
+            - $ref: "#/components/schemas/QRTerminalStatus"
+    QRForbidden:
+      type: object
+      additionalProperties: false
+      required: [ success, message ]
+      properties:
+        success: { type: boolean, const: false }
+        message:
+          {
+            type: string,
+            enum: [ Access denied, Access denied. students are not allowed to access this resource. ]
+          }
+    QRStartBadRequest:
+      type: object
+      additionalProperties: false
+      required: [ success, message ]
+      properties:
+        success: { type: boolean, const: false }
+        message: { type: string, enum: [ Invalid lecture ID, Invalid JSON body ] }
+    QRBadRequest:
+      type: object
+      additionalProperties: false
+      required: [ success, message ]
+      properties:
+        success: { type: boolean, const: false }
+        message: { type: string, enum: [ Invalid session ID, Invalid JSON body ] }
+    QRRefreshBadRequest:
+      type: object
+      additionalProperties: false
+      required: [ success, message ]
+      properties:
+        success: { type: boolean, const: false }
+        message: { type: string, enum: [ Invalid session ID, Invalid JSON body, QR session is not available ] }
+    QRNotFound:
+      type: object
+      additionalProperties: false
+      required: [ success, message ]
+      properties:
+        success: { type: boolean, const: false }
+        message: { type: string, enum: [ QR session not found ] }
+    QRLectureNotFound:
+      type: object
+      additionalProperties: false
+      required: [ success, message ]
+      properties:
+        success: { type: boolean, const: false }
+        message: { type: string, enum: [ Lecture not found ] }
+    QRStartConflict:
+      type: object
+      additionalProperties: false
+      required: [ success, message ]
+      properties:
+        success: { type: boolean, const: false }
+        message:
+          {
+            type: string,
+            enum:
+              [
+                QR payload is unavailable; stop this session before retrying,
+                Lecture has ended and cannot be reopened,
+                Lecture cannot be started in its current state
+              ]
+          }

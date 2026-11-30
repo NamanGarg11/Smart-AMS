@@ -2,6 +2,11 @@ import type { components, operations } from '../../../../packages/contracts/src/
 import axios, { AxiosError, CanceledError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import type { RegistrationInput, LoginInput, LectureInput, QueryParams } from '@/types';
 
+type QRStartResponse = operations['startQRSession']['responses'][200]['content']['application/json'];
+type QRRefreshResponse = operations['refreshQRToken']['responses'][200]['content']['application/json'];
+type QRStatusResponse = operations['getQRStatus']['responses'][200]['content']['application/json'];
+type QRStopResponse = operations['stopQR']['responses'][200]['content']['application/json'];
+
 const requestLimitMs = 10000;
 
 // One client budget includes CSRF preparation and the dispatched HTTP request.
@@ -113,7 +118,7 @@ export const lectureApi = {
   getTeacherLectures: (params?: QueryParams, signal?: AbortSignal) => api.get('/api/lectures', { params, signal, timeout: 10000 }),
   getStudentLectures: (params?: QueryParams, signal?: AbortSignal) => api.get('/api/lectures/student', { params, signal, timeout: 10000 }),
   getLecture: (id: string, signal?: AbortSignal) => api.get(`/api/lectures/${id}`, { signal }),
-  startQR: (id: string, signal?: AbortSignal) => api.post(`/api/lectures/${id}/start-qr`, undefined, { signal, timeout: 10000 }),
+  startQR: (id: string, signal?: AbortSignal) => api.post<QRStartResponse>(`/api/lectures/${id}/start-qr`, undefined, { signal, timeout: 10000 }),
   update: (id: string, data: Partial<LectureInput>) => api.put(`/api/lectures/${id}`, data),
   delete: (id: string) => api.delete(`/api/lectures/${id}`),
 };
@@ -133,7 +138,7 @@ export const attendanceApi = {
 
 // QR API
 export const qrApi = {
-  refresh: (sessionId: string, signal?: AbortSignal) => api.post(`/api/qr/refresh/${sessionId}`, undefined, { signal, timeout: 10000 }),
-  stop: (sessionId: string, signal?: AbortSignal) => api.post(`/api/qr/stop/${sessionId}`, undefined, { signal, timeout: 10000 }),
-  getStatus: (sessionId: string, signal?: AbortSignal) => api.get(`/api/qr/status/${sessionId}`, { signal, timeout: 10000 }),
+  refresh: (sessionId: string, signal?: AbortSignal) => api.post<QRRefreshResponse>(`/api/qr/refresh/${sessionId}`, undefined, { signal, timeout: 10000 }),
+  stop: (sessionId: string, signal?: AbortSignal) => api.post<QRStopResponse>(`/api/qr/stop/${sessionId}`, undefined, { signal, timeout: 10000 }),
+  getStatus: (sessionId: string, signal?: AbortSignal) => api.get<QRStatusResponse>(`/api/qr/status/${sessionId}`, { signal, timeout: 10000 }),
 };
