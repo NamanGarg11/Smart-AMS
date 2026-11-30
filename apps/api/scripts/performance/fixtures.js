@@ -43,7 +43,7 @@ export async function createOwnedDatabase({ volume, recovery = false } = {}) {
     await replica.start();
     const uri = replica.getUri(databaseName);
     client = new mongoose.mongo.MongoClient(uri, { maxPoolSize: 5, serverSelectionTimeoutMS: 5000,
-      ...(recovery ? { connectTimeoutMS: 5000, socketTimeoutMS: 10000, waitQueueTimeoutMS: 1000 } : {}) });
+      ...(recovery ? { connectTimeoutMS: 5000, socketTimeoutMS: volume === 'baseline' ? 125000 : 10000, waitQueueTimeoutMS: 1000 } : {}) });
     await client.connect();
     const db = client.db(databaseName);
     const migration = await migrateIndexes(db, { apply: true });

@@ -2,14 +2,15 @@ import '../performance/isolate.js';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
-import { access } from 'node:fs/promises';
+import { access, mkdir, statfs } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import mongoose from 'mongoose';
 import connectDB from '../../src/config/database.js';
 import { issueSession } from '../../src/utils/browserSessions.js';
 import { createOwnedDatabase, seedFixtures } from '../performance/fixtures.js';
-import { childEnvironment, repository } from '../performance/config.js';
+import { childEnvironment, repository, runRoot, parseRecoveryOptions, assertRecoverySpace } from '../performance/config.js';
+import { baselineVolume } from '../performance/volume.js';
 import { snapshotOwned, restoreOwned, encode } from './archive.js';
 
 const abort = new AbortController(), children = [], databases = [], timings = {};
@@ -17,6 +18,7 @@ process.once('SIGINT', () => abort.abort());
 process.once('SIGTERM', () => abort.abort());
 const origin = 'http://127.0.0.1:' + (10000 + randomBytes(2).readUInt16BE() % 50000), key = randomBytes(32).toString('hex');
 let stage = 'options', archive, report;
+const storage = {}, sourceCounts = {};
 const check = (condition, message) => { abort.signal.throwIfAborted(); if (!condition) throw new Error(message); };
 const phase = name => { stage = name; process.stderr.write(JSON.stringify({ stage }) + '\n'); abort.signal.throwIfAborted(); };
 const headers = issued => ({ Cookie: 'attendance_session=' + issued.token, 'X-CSRF-Token': issued.csrfToken });
@@ -62,11 +64,35 @@ async function reads(api, student) {
   return JSON.stringify(result);
 }
 try {
-  if (process.argv.length !== 2) throw new Error('Recovery accepts no source, target, volume or output arguments');
+  const options = parseRecoveryOptions(process.argv.slice(2)), baseline = options.volume === 'baseline';
+  const disk = async name => {
+    if (!baseline) return;
+    await mkdir(runRoot, { recursive: true, mode: 0o700 });
+    storage[name + 'FreeBytes'] = assertRecoverySpace(await statfs(runRoot), name);
+  };
+  const counts = async (owned, expected) => {
+    const result = {};
+    for (const [name, count] of Object.entries(expected)) {
+      result[name] = await owned.db.collection(name).countDocuments({}, { hint: '_id_', maxTimeMS: 5000, limit: count + 1 });
+      check(result[name] === count, 'Source count mismatch');
+    }
+    return result;
+  };
+  const databaseSize = async (owned, name) => {
+    if (!baseline) return;
+    const stats = await owned.db.command({ dbStats: 1, maxTimeMS: 5000 });
+    check(stats.totalSize <= 5 * 1024 ** 3, 'Owned database storage ceiling exceeded');
+    storage[name] = { dataSizeBytes: stats.dataSize, storageSizeBytes: stats.storageSize, indexSizeBytes: stats.indexSize, totalSizeBytes: stats.totalSize };
+  };
   const begin = performance.now();
   phase('source');
-  const source = await createOwnedDatabase({ recovery: true }); databases.push(source);
-  const fixture = await seedFixtures(source, { classes: 2, students: 10, signal: abort.signal });
+  await disk('source');
+  const source = await createOwnedDatabase({ recovery: true, volume: options.volume }); databases.push(source);
+  let clock = performance.now();
+  const fixture = await seedFixtures(source, { ...options, signal: abort.signal });
+  timings.seedAndAuditMs = performance.now() - clock;
+  sourceCounts.beforeHttp = await counts(source, baseline ? { users: baselineVolume.users, lectures: baselineVolume.lectures, attendances: baselineVolume.attendances } : fixture.counts);
+  await databaseSize(source, 'source');
   const { ObjectId, Int32, Long, Double, Decimal128, Binary, UUID, BSONRegExp } = mongoose.mongo.BSON;
   const edge = { _id: new ObjectId(), date: new Date(1700000000123), int: new Int32(7), long: Long.fromString('9007199254740993'),
     double: new Double(2), negativeZero: new Double(-0), nan: new Double(NaN), decimal: Decimal128.fromString('12.30'),
@@ -78,7 +104,7 @@ try {
   const group = fixture.groups[0], student = group.students[0];
   const teacherSession = headers(await issueSession(group.teacher)), studentSession = headers(await issueSession(student));
   const api = await start(source);
-  phase('source_http');
+  phase('source_http'); clock = performance.now();
   const started = await request(api, `/api/lectures/${group.lecture._id}/start-qr`, teacherSession, 'POST');
   check(started.status === 200, 'QR start failed');
   const display = started.body.data;
@@ -87,41 +113,54 @@ try {
   check(marked.status === 200 && durableId, 'Fresh scan failed');
   check((await request(api, '/api/qr/stop/' + display.sessionId, teacherSession, 'POST')).status === 200, 'Stop failed');
   const before = await reads(api, studentSession);
-  phase('drain');
+  sourceCounts.afterFreshScan = await counts(source, { ...fixture.counts, attendances: fixture.counts.attendances + 1 });
+  timings.sourceHttpMs = performance.now() - clock;
+  phase('drain'); clock = performance.now();
   await stop(api);
   check(api.child.exitCode === 0, 'Source API did not drain');
   await mongoose.disconnect();
+  timings.drainMs = performance.now() - clock;
   timings.sourceAndDrainMs = performance.now() - begin;
   phase('capture');
-  let clock = performance.now();
-  archive = await snapshotOwned(source, { signal: abort.signal });
+  await disk('capture'); clock = performance.now();
+  archive = await snapshotOwned(source, { signal: abort.signal, volume: options.volume });
   timings.captureMs = performance.now() - clock;
-  phase('target');
-  const target = await createOwnedDatabase({ recovery: true }); databases.push(target);
+  phase('target'); clock = performance.now();
+  await disk('target');
+  const target = await createOwnedDatabase({ recovery: true, volume: options.volume }); databases.push(target);
+  timings.targetSetupMs = performance.now() - clock;
   phase('restore'); clock = performance.now();
   const recovery = await restoreOwned(archive, target, { signal: abort.signal });
   const restoredEdge = await target.db.collection('recoverytypes').findOne({}, { promoteValues: false, promoteLongs: false, bsonRegExp: true });
   check(encode(restoredEdge) === encode(edge), 'Typed BSON verification failed');
   timings.restoreAndVerifyMs = performance.now() - clock;
+  await databaseSize(target, 'target');
   // Full native comparison precedes HTTP: quota/session middleware may write to the target.
-  phase('target_http');
+  phase('target_http'); clock = performance.now();
   const restoredApi = await start(target);
   check(await reads(restoredApi, studentSession) === before, 'Retained profile/history identity or statistics changed');
   const replay = await mark(restoredApi);
   check(replay.status === 200 && replay.body.alreadyMarked && replay.body.data.attendance._id === durableId, 'Stopped replay identity changed');
-  check(await target.db.collection('attendances').countDocuments({ studentId: student._id, lectureId: group.lecture._id }) === 1, 'Duplicate attendance');
+  check(await target.db.collection('attendances').countDocuments({ studentId: student._id, lectureId: group.lecture._id }, { maxTimeMS: 5000, limit: 2 }) === 1, 'Duplicate attendance');
+  timings.targetHttpMs = performance.now() - clock;
   timings.totalBeforeCleanupMs = performance.now() - begin;
-  report = { schemaVersion: 1, classification: 'synthetic-local-logical-recovery', fixture: { classes: 2, studentsPerClass: 10 },
-    config: { parentHeapMiB: 384, apiHeapMiB: 256, mongoCacheMiB: 256, mongodb: '8.2.6', ttlDisabledOnBoth: true, batchLimit: 1000 },
+  report = { schemaVersion: 1, classification: 'synthetic-local-logical-recovery', fixture: { classes: options.classes, studentsPerClass: options.students, volume: options.volume || 'small',
+      counts: sourceCounts, seedElapsedMs: fixture.seedElapsedMs, ...(baseline ? { definition: fixture.definition,
+        referenceAudit: fixture.referenceAudit, historyDistribution: fixture.historyDistribution, historyDays: fixture.historyDays } : {}) },
+    ...(baseline ? { storage } : {}),
+    config: { parentHeapMiB: 384, apiHeapMiB: 256, mongoCacheMiB: 256, mongodb: '8.2.6', ttlDisabledOnBoth: true, batchLimit: 1000, nativeMaxTimeMS: 5000,
+      nativeSocketTimeoutMS: baseline ? 125000 : 10000,
+      ...(baseline ? { collectionDocumentCeiling: 1000001, archiveByteCeiling: 5 * 1024 ** 3, databaseByteCeiling: 5 * 1024 ** 3 } : {}) },
     recovery, validatedTypes: ['Date', 'ObjectId', 'Int32', 'Long', 'Double', 'negative zero', 'NaN', 'Decimal128', 'Binary subtype 128', 'UUID subtype 4', 'BSONRegExp'],
     smoke: { retainedProfileAndHistory: true, stoppedReplayIdentity: true, noDuplicateAttendance: true, originalApiDrained: true },
     timings, releaseCapacityProven: false };
-} catch {
+} catch (error) {
   report = { schemaVersion: 1, classification: 'synthetic-local-logical-recovery', failed: true, stage,
-    code: abort.signal.aborted ? 'RECOVERY_CANCELLED' : 'RECOVERY_FAILED', cancelled: abort.signal.aborted, releaseCapacityProven: false };
+    code: abort.signal.aborted ? 'RECOVERY_CANCELLED' : error.code === 50 ? 'RECOVERY_NATIVE_EXECUTION_LIMIT' :
+      error.name === 'MongoNetworkTimeoutError' ? 'RECOVERY_NATIVE_SOCKET_LIMIT' : 'RECOVERY_FAILED', cancelled: abort.signal.aborted, releaseCapacityProven: false };
   process.exitCode = 1;
 } finally {
-  const failures = [];
+  const cleanupStarted = performance.now(), failures = [];
   for (const entry of children) try { await stop(entry); } catch { failures.push('api'); }
   try { await mongoose.disconnect(); } catch { failures.push('mongoose'); }
   try { await archive?.close(); } catch { failures.push('archive'); }
@@ -130,6 +169,7 @@ try {
   const removed = await Promise.all([...databases.map(owned => owned.directory), ...(archive ? [archive.directory] : [])].map(absent));
   const processesExited = children.every(entry => entry.child.exitCode !== null || entry.child.signalCode !== null);
   report.cleanup = { complete: !failures.length && removed.every(Boolean) && processesExited, privateDirectoriesRemoved: removed.every(Boolean), apiProcessesExited: processesExited };
+  if (report.timings) report.timings.cleanupMs = performance.now() - cleanupStarted;
   if (!report.cleanup.complete) process.exitCode = 1;
 }
 process.stdout.write(JSON.stringify(report, null, 2) + '\n');

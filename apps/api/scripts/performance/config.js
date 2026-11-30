@@ -1,6 +1,7 @@
 import { resolve, isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { assertBaselineSpace } from './volume.js';
 export const repository = resolve(fileURLToPath(new URL('../../../../', import.meta.url)));
 export const runRoot = resolve(homedir(), '.cache/smart-ams-perf');
 
@@ -41,4 +42,19 @@ export function childEnvironment({ uri, directory, origin, key }, inherited = pr
     APP_ORIGIN: origin, CORS_ORIGINS: origin, TRUST_PROXY: '',
     QR_ACTIVE_KEY_ID: 'local_perf', QR_SIGNING_KEYS: JSON.stringify({ local_perf: key }),
     ATTENDANCE_OVERRIDES_ENABLED: 'false' };
+}
+
+// Recovery intentionally has one opt-in, with no target, archive, output or sizing knobs.
+export function parseRecoveryOptions(args) {
+  if (!args.length) return { classes: 2, students: 10 };
+  if (args.length === 1 && args[0] === '--volume=baseline') return { classes: 20, students: 50, volume: 'baseline' };
+  throw new Error('Invalid recovery option');
+}
+export function assertRecoverySpace(stats, stage) {
+  const remaining = { source: 3, capture: 2, target: 1 }[stage];
+  if (!remaining) throw new Error('Unknown recovery storage stage');
+  const bytes = assertBaselineSpace(stats);
+  // Conservative fixed 5 GiB per artifact: two owned databases plus canonical EJSON archive.
+  if (bytes < remaining * 5 * 1024 ** 3) throw new Error('Insufficient free disk for full recovery');
+  return bytes;
 }

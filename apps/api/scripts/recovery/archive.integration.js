@@ -10,12 +10,14 @@ const { Int32, Long, Double, Decimal128, Binary, UUID, ObjectId } = mongoose.mon
 test('owned native recovery preserves types, all content/indexes and refuses unsafe or corrupt restores', { timeout: 120000 }, async () => {
   let source, target, archive;
   try {
-    source = await createOwnedDatabase({ recovery: true });
+    source = await createOwnedDatabase({ recovery: true, volume: 'baseline' });
+    assert.equal(source.db.client.options.socketTimeoutMS, 125000);
     target = await createOwnedDatabase();
     assert.equal((await target.db.admin().command({ getParameter: 1, ttlMonitorEnabled: 1 })).ttlMonitorEnabled, true);
     await assert.rejects(snapshotOwned(target), /TTL-disabled/);
     await target.close();
     target = await createOwnedDatabase({ recovery: true });
+    assert.equal(target.db.client.options.socketTimeoutMS, 10000);
     const fixture = await seedFixtures(source, { classes: 1, students: 2 });
     const originalLecture = await source.db.collection('lectures').findOne({ _id: fixture.groups[0].lecture._id });
     assert.match(originalLecture.identityDay, /^\d{4}-\d{2}-\d{2}$/);
@@ -27,7 +29,13 @@ test('owned native recovery preserves types, all content/indexes and refuses uns
       partialFilterExpression: { date: { $gte: new Date(0) }, int: { $gte: new Int32(0) } } });
     await collection.createIndex({ key: 1 }, { unique: true });
     await source.db.createCollection('unrelated');
-    archive = await snapshotOwned(source);
+    // Cross more than one cursor batch with mixed BSON _id types. Range keyset
+    // pagination would silently miss a later type through Mongo type bracketing.
+    const mixed = Array.from({ length: 1005 }, (_, n) => ({ _id: n, synthetic: true }));
+    mixed.push({ _id: 'synthetic-string' }, { _id: new ObjectId() });
+    await source.db.collection('mixedids').insertMany(mixed.slice(0, 1000));
+    await source.db.collection('mixedids').insertMany(mixed.slice(1000));
+    archive = await snapshotOwned(source, { volume: 'baseline' });
     assert.equal((await stat(archive.directory)).mode & 0o777, 0o700);
     const manifest = JSON.parse(await readFile(archive.directory + '/manifest.json', 'utf8'));
     const identityIndex = manifest.collections.find(entry => entry.name === 'lectures').indexes
@@ -57,6 +65,9 @@ test('owned native recovery preserves types, all content/indexes and refuses uns
     await writeFile(path, original);
     await restoreOwned(archive, target);
     assert.equal((await verifyOwned(archive, target)).verified, true);
+    assert.equal(await target.db.collection('mixedids').countDocuments(), 1007);
+    assert.equal(await target.db.collection('mixedids').countDocuments({ _id: { $type: 'string' } }), 1);
+    assert.equal(await target.db.collection('mixedids').countDocuments({ _id: { $type: 'objectId' } }), 1);
     assert.equal(encode(await target.db.collection('lectures').findOne({ _id: originalLecture._id })), encode(originalLecture));
     const { _id: originalId, ...duplicateLecture } = originalLecture;
     await assert.rejects(target.db.collection('lectures').insertOne(duplicateLecture), error => error.code === 11000);

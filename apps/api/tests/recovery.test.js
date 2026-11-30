@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
+import * as config from '../scripts/performance/config.js';
 import { encode, decode, normalizeIndex, snapshotOwned, restoreOwned } from '../scripts/recovery/archive.js';
 const { Int32, Long, Double, Decimal128, Binary, UUID, BSONRegExp, ObjectId } = mongoose.mongo.BSON;
 test('canonical archive codec preserves BSON numeric widths and special values', () => {
@@ -30,4 +31,23 @@ test('index normalization preserves ordered keys and typed partial dates, reject
 test('archive operations reject forged ownership before database or filesystem access', async () => {
   await assert.rejects(snapshotOwned({}), /own/);
   await assert.rejects(restoreOwned({}, {}), /own|archive/);
+});
+
+test('recovery selection accepts only the fixed baseline opt-in and keeps the small default', () => {
+  assert.equal(typeof config.parseRecoveryOptions, 'function');
+  assert.deepEqual(config.parseRecoveryOptions([]), { classes: 2, students: 10 });
+  assert.deepEqual(config.parseRecoveryOptions(['--volume=baseline']), { classes: 20, students: 50, volume: 'baseline' });
+  for (const args of [['--volume=small'], ['--volume=baseline', '--volume=baseline'], ['--volume', 'baseline'],
+    ['--target=x'], ['--uri=mongodb://localhost/test'], ['--archive=x'], ['--output=/tmp/x'],
+    ['--volume=baseline', '--classes=20'], ['--scenario=classroom'], ['--volume=baseline ']])
+    assert.throws(() => config.parseRecoveryOptions(args));
+});
+test('full recovery reserves space for both databases and the complete private archive', () => {
+  assert.equal(typeof config.assertRecoverySpace, 'function');
+  const stats = gib => ({ bavail: gib * 1024 ** 3, bsize: 1 });
+  for (const [stage, minimum] of [['source', 15], ['capture', 10], ['target', 5]]) {
+    assert.throws(() => config.assertRecoverySpace(stats(minimum - 0.001), stage), /disk/i);
+    assert.equal(config.assertRecoverySpace(stats(minimum), stage), minimum * 1024 ** 3);
+  }
+  assert.throws(() => config.assertRecoverySpace(stats(100), 'unexpected'));
 });
