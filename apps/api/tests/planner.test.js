@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { planAttendance } from '../src/utils/attendancePlanner.js';
+import { planAttendance } from '../src/utils/attendancePlanner.ts';
 
 test('planner uses exact rational arithmetic for safe misses and attended recovery', () => {
   const cases = [
@@ -42,11 +42,22 @@ test('no history and incomplete coverage withhold safe-miss advice', () => {
 });
 
 test('planner rejects invalid thresholds, hypothetical counts and inconsistent historical counts', () => {
-  for (const targetPercent of ['0', '100.01', '-1', 'NaN', '7e1', '75.001', {}, '']) {
+  for (const targetPercent of [undefined, null, 75, ['75'], ['75', '80'], '0', '100.01', '-1', 'NaN', '7e1', '75.001', {}, '']) {
     assert.throws(() => planAttendance({ attended: 1, total: 2, targetPercent }), error => error.status === 400);
   }
-  for (const remainingClasses of ['-1', '1.1', '1000001', {}, 'NaN']) {
+  for (const remainingClasses of [null, 1, ['1'], ['1', '2'], '-1', '1.1', '1000001', {}, 'NaN']) {
     assert.throws(() => planAttendance({ attended: 1, total: 2, targetPercent: '75', remainingClasses }), error => error.status === 400);
   }
   assert.throws(() => planAttendance({ attended: 3, total: 2, targetPercent: '75' }));
+});
+
+test('invalid JavaScript history retains the planner validation error', () => {
+  for (const history of [{ attended: '1', total: 2 }, { attended: 1, total: '2' },
+    { attended: 0.5, total: 2 }, { attended: 1, total: Number.MAX_SAFE_INTEGER + 1 },
+    { attended: -1, total: 2 }]) {
+    assert.throws(() => planAttendance({ ...history, targetPercent: '75' }), {
+      status: 400,
+      message: 'Enter a target between 0.01 and 100 percent and a whole remaining-class count from 0 to 1000000',
+    });
+  }
 });

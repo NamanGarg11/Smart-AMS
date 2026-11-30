@@ -16,6 +16,8 @@ npm run setup
 
 Alternatively, install them separately from the root with `npm ci --prefix apps/api` and `npm ci --prefix apps/web`.
 
+The API requires Node 22.18.0 or later in the 22.x line, or Node >=24.0.0, for default native TypeScript stripping; CI remains pinned to Node 22.23.5. The planner runs directly from `.ts` source without a loader or build. Type checking is a separate development/CI step; production installs may omit dev dependencies. See [typed planner verification](docs/verification/TYPED-PLANNER.md) for the bounded conversion and runtime constraints.
+
 Copy each application's `.env.example` to `.env` or `.env.local` as appropriate and replace placeholders locally. Never commit real credentials. The application database must be a MongoDB replica set: stopping a QR session updates the session and lecture transactionally. A standalone MongoDB server does not support that operation. A managed replica-set connection can be used instead of the local example.
 
 Run `npm run dev` in each application directory. The frontend defaults to 3000; the API defaults to 5000. The browser calls same-origin `/api`; frontend `API_PROXY_TARGET` forwards to the backend (local default `http://127.0.0.1:5000`). Backend `APP_ORIGIN` must match the actual frontend URL. Production requires one exact HTTPS APP_ORIGIN and derives CORS from it; an explicit production CORS_ORIGINS must contain only that same origin. Local development can use explicit local origins; paths, wildcards and credentials are rejected. See [AUTH-CUTOVER.md](docs/AUTH-CUTOVER.md) before deployment. Old JWT/localStorage sessions are retired and require re-login.
@@ -54,9 +56,12 @@ From `apps/api`:
 
 ```sh
 npm test
+npm run typecheck
 ```
 
-This starts a disposable MongoDB 8.2.6 replica set and loopback HTTP server using synthetic fixtures. It does not connect to the application's configured database. The first run downloads a platform binary to `/tmp/sih-mongodb-binaries`; it needs download access, compatible MongoDB system libraries, and permission to start local processes/listeners. Later runs reuse that binary. The [CI workflow](.github/workflows/checks.yml) caches it by MongoDB version, runner architecture and Ubuntu version, alongside npm lockfile caches. Hosted CI has not yet been run; local evidence is below.
+`npm test` starts a disposable MongoDB 8.2.6 replica set and loopback HTTP server using synthetic fixtures. It does not connect to the application's configured database. The first run downloads a platform binary to `/tmp/sih-mongodb-binaries`; it needs download access, compatible MongoDB system libraries, and permission to start local processes/listeners. Later runs reuse that binary. The [CI workflow](.github/workflows/checks.yml) caches it by MongoDB version, runner architecture and Ubuntu version, alongside npm lockfile caches. Hosted CI has not yet been run; local evidence is below.
+
+API type checking currently covers only the typed planner policy and its compile-only contract fixture. Root `npm run typecheck` runs this check, then the frontend check. The remaining JavaScript API modules are outside that static-checking boundary.
 
 From `apps/web`:
 

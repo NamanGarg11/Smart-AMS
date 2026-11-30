@@ -199,6 +199,20 @@ describe('roster-backed reports', { concurrency: false }, () => {
     assert.equal((await request('/api/attendance/planner?targetPercent=101')).status, 400);
   });
 
+  test('planner rejects missing or repeated scalar query values and permits an omitted scenario', async () => {
+    for (const query of ['', '?targetPercent=75&targetPercent=80',
+      '?targetPercent=75&remainingClasses=1&remainingClasses=2']) {
+      const result = await f.request('/api/attendance/planner' + query, { user: f.student });
+      assert.equal(result.status, 400);
+      assert.deepEqual(result.body, { success: false,
+        message: 'Enter a valid target, subject and whole remaining-class count' });
+    }
+    const result = await f.request('/api/attendance/planner?targetPercent=75', { user: f.student });
+    assert.equal(result.status, 200);
+    assert.equal(result.body.data.forecast.remainingClasses, null);
+    assert.equal(result.body.data.forecast.forecastOnly, true);
+  });
+
   test('planner withholds advice for unknown historical rosters and does not count cancelled or scheduled classes', async () => {
     await record(await lecture());
     await lecture({ status: 'cancelled' });

@@ -9,7 +9,7 @@
     "test:web": "npm test --prefix apps/web",
     "test": "npm run test:api && npm run test:web",
     "test:browser": "npm run test:browser --prefix apps/web",
-    "typecheck": "npm run typecheck --prefix apps/web",
+    "typecheck": "npm run typecheck --prefix apps/api && npm run typecheck --prefix apps/web",
     "lint": "npm run lint --prefix apps/web",
     "build": "npm run build --prefix apps/web"
   }

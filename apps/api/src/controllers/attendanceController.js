@@ -4,7 +4,7 @@ import { parseQRData, validateQRScan } from '../utils/qrGenerator.js';
 import { isEligibleStudent } from '../utils/sessionLifecycle.js';
 import SessionEvidence from '../models/SessionEvidence.js';
 import { studentReport, teacherReport, boundaryReview } from '../utils/reportQueries.js';
-import { planAttendance } from '../utils/attendancePlanner.js';
+import { planAttendance } from '../utils/attendancePlanner.ts';
 
 // @desc    Mark attendance by scanning QR code
 // @route   POST /api/attendance/mark
