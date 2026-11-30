@@ -1,5 +1,6 @@
 'use client';
-import { getErrorMessage } from '@/lib/errors';
+import { isAxiosError } from 'axios';
+import styles from './attendance.module.css';
 import { useAuth } from '@/context/AuthContext';
 import { Navigation } from '@/components/layout/Navigation';
 import { Button } from '@/components/ui/button';
@@ -9,7 +10,6 @@ import { useParams } from 'next/navigation';
 import { attendanceApi, lectureApi } from '@/lib/api';
 import { spreadsheetCsv } from '@/lib/csv';
 import { Lecture } from '@/types';
-import { toast } from 'sonner';
 import { AttendanceChanges } from '@/components/teacher/AttendanceChanges';
 
 interface AttendanceRecord {
@@ -62,26 +62,47 @@ export default function LectureAttendancePage() {
   const [selection, setSelection] = useState<{ studentId: string; mode: 'edit' | 'audit' } | null>(null);
   const [saved, setSaved] = useState('');
 
-  const fetchAttendanceData = useCallback(async () => {
-    try {
-      // Fetch lecture details and attendance data
-      const [lectureResponse, attendanceResponse] = await Promise.all([
-        lectureApi.getLecture(lectureId),
-        attendanceApi.getLectureAttendance(lectureId)
-      ]);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<{ lectureId: string; notFound: boolean } | null>(null);
+  const readRequest = useRef<AbortController | null>(null);
+  const readGeneration = useRef(0);
+  const currentRoute = useRef(lectureId);
+  currentRoute.current = lectureId;
 
+  const fetchAttendanceData = useCallback(async () => {
+    if (currentRoute.current !== lectureId) throw new Error('Lecture changed. Reload attendance before saving.');
+    readRequest.current?.abort();
+    const controller = new AbortController();
+    readRequest.current = controller;
+    const generation = ++readGeneration.current;
+    const isCurrent = () => !controller.signal.aborted && generation === readGeneration.current && currentRoute.current === lectureId;
+    setIsLoading(true);
+    setSaved('');
+    try {
+      const [lectureResponse, attendanceResponse] = await Promise.all([
+        lectureApi.getLecture(lectureId, controller.signal),
+        attendanceApi.getLectureAttendance(lectureId, controller.signal)
+      ]);
+      if (!isCurrent()) throw new Error('Attendance reload was superseded. Reload attendance before saving.');
       setLecture(lectureResponse.data.data.lecture);
       setAttendanceData(attendanceResponse.data.data);
-    } catch (error: unknown) {
-      toast.error(getErrorMessage(error, 'Failed to fetch attendance data'));
-      throw error;
-    } finally {
+      setLoadedFor(lectureId);
+      setLoadError(null);
       setIsLoading(false);
+    } catch (error: unknown) {
+      if (isCurrent()) {
+        setLoadError({ lectureId, notFound: isAxiosError(error) && error.response?.status === 404 });
+        setIsLoading(false);
+        controller.abort(); // Stop the sibling read if one failed.
+      }
+      // Correction callbacks must not confirm a failed or replaced reload.
+      throw error;
     }
   }, [lectureId]);
   useEffect(() => {
-    setSelection(null); setSaved('');
+    setSelection(null); setSaved(''); setFilter('all');
     fetchAttendanceData().catch(() => {});
+    return () => readRequest.current?.abort();
   }, [fetchAttendanceData]);
   const changeTrigger = useRef<HTMLButtonElement | null>(null);
   const closeChanges = () => { setSelection(null); queueMicrotask(() => changeTrigger.current?.focus()); };
@@ -119,12 +140,14 @@ export default function LectureAttendancePage() {
     return <div>Access denied</div>;
   }
 
-  if (isLoading) {
+  const hasCurrentData = loadedFor === lectureId && attendanceData && lecture;
+  const currentError = loadError?.lectureId === lectureId ? loadError : null;
+  if (!hasCurrentData && !currentError) {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className={`${styles.page} min-h-screen bg-gray-50`}>
         <Navigation />
         <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-center py-12">
+          <div role="status" className="flex items-center justify-center py-12">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
             <span className="ml-2">Loading attendance data...</span>
           </div>
@@ -133,15 +156,19 @@ export default function LectureAttendancePage() {
     );
   }
 
-  if (!attendanceData || !lecture) {
+  if (!attendanceData || !lecture || loadedFor !== lectureId) {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className={`${styles.page} min-h-screen bg-gray-50`}>
         <Navigation />
         <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
           <div className="text-center py-12">
             <div className="text-4xl mb-4">❌</div>
-            <h2 className="text-xl font-semibold text-gray-900">Lecture not found</h2>
-            <p className="text-gray-600 mt-2">The requested lecture could not be found.</p>
+            <h1 className="text-xl font-semibold text-gray-900">{currentError?.notFound ? 'Lecture not found' : 'Unable to load attendance'}</h1>
+            {currentError?.notFound ? <p className="text-gray-600 mt-2">The requested lecture could not be found.</p> : <div role="alert" className="mt-3 text-gray-700">
+              <p>Unable to load attendance. Check your connection or try again when the service is available.</p>
+              <Button className="mt-4" disabled={isLoading} onClick={() => { fetchAttendanceData().catch(() => {}); }}>Retry attendance</Button>
+              {isLoading && <p role="status" className="mt-2">Loading attendance data...</p>}
+            </div>}
             <Link href="/teacher/lectures" className="mt-4 inline-block">
               <Button>← Back to Lectures</Button>
             </Link>
@@ -152,7 +179,7 @@ export default function LectureAttendancePage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className={`${styles.page} min-h-screen bg-gray-50`}>
       <Navigation />
       
       <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
@@ -166,7 +193,7 @@ export default function LectureAttendancePage() {
                   View and manage attendance for this lecture session
                 </p>
               </div>
-              <Link href="/teacher/lectures">
+              <Link href="/teacher/lectures" className={styles.controls}>
                 <Button variant="secondary">
                   ← Back to Lectures
                 </Button>
@@ -178,7 +205,7 @@ export default function LectureAttendancePage() {
           <div className="bg-white shadow rounded-lg mb-8">
             <div className="px-4 py-5 sm:p-6">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-xl font-semibold text-gray-900">
+                <h2 className="min-w-0 break-words text-xl font-semibold text-gray-900">
                   {attendanceData.lecture.lectureName}
                 </h2>
                 <span className={`px-3 py-1 text-sm rounded-full ${
@@ -201,11 +228,11 @@ export default function LectureAttendancePage() {
                 </div>
                 <div>
                   <p className="font-medium text-gray-700">Date</p>
-                  <p className="text-gray-600">{new Date(attendanceData.lecture.date).toLocaleDateString()}</p>
+                  <p className="text-gray-600">{new Date(attendanceData.lecture.date).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}</p>
                 </div>
                 <div>
                   <p className="font-medium text-gray-700">Time</p>
-                  <p className="text-gray-600">{attendanceData.lecture.startTime} - {attendanceData.lecture.endTime}</p>
+                  <p className="text-gray-600">{attendanceData.lecture.startTime} - {attendanceData.lecture.endTime} IST</p>
                 </div>
               </div>
             </div>
@@ -237,14 +264,20 @@ export default function LectureAttendancePage() {
             </div>
           </div>
 
+          {currentError && <div role="alert" className="mb-5 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+            <p>Unable to refresh attendance. Showing previously loaded attendance; it may be out of date. Reload and review before making changes.</p>
+            <Button className={`mt-3 ${styles.controls}`} disabled={isLoading} onClick={() => { fetchAttendanceData().catch(() => {}); }}>Retry attendance</Button>
+          </div>}
+          {isLoading && <p role="status" className={`mb-4 text-sm text-blue-800 ${styles.controls}`}>Refreshing attendance...</p>}
           {/* Controls and Filters */}
-          <div className="bg-white shadow rounded-lg mb-8">
+          <div className={`bg-white shadow rounded-lg mb-8 ${styles.controls}`}>
             <div className="px-4 py-5 sm:p-6">
               <div className="flex flex-col md:flex-row md:items-center md:justify-between space-y-4 md:space-y-0">
                 <div className="flex space-x-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Filter by Status:</label>
+                    <label htmlFor="attendance-status-filter" className="block text-sm font-medium text-gray-700 mb-2">Filter by Status:</label>
                     <select
+                      id="attendance-status-filter"
                       value={filter}
                       onChange={(e) => setFilter(e.target.value as typeof filter)}
                       className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -257,7 +290,8 @@ export default function LectureAttendancePage() {
                   </div>
                 </div>
                 
-                <div className="flex space-x-3">
+                <div className="flex flex-wrap gap-3">
+                  <Button onClick={() => { fetchAttendanceData().catch(() => {}); }} variant="secondary">Refresh attendance</Button>
                   <Button
                     onClick={exportToCSV}
                     variant="secondary"
@@ -278,36 +312,37 @@ export default function LectureAttendancePage() {
 
           {/* Attendance Table */}
           {saved && <p role="status" className="mb-4 text-sm font-medium text-green-800">{saved}</p>}
-          {selected && selection && (selection.mode === 'audit' || attendanceData.features?.attendanceOverridesEnabled) && <AttendanceChanges key={`${selected.student.id}-${selection.mode}`}
+          {selected && selection && (selection.mode === 'audit' || attendanceData.features?.attendanceOverridesEnabled) && <div className={styles.controls}><AttendanceChanges key={`${selected.student.id}-${selection.mode}`}
             lectureId={lectureId} record={selected} mode={selection.mode}
             onClose={closeChanges} onReload={fetchAttendanceData}
-            onSaved={async () => { await fetchAttendanceData(); closeChanges(); setSaved('Attendance saved. Reports and forecasts use the updated record.'); }} />}
+            onSaved={async () => { await fetchAttendanceData(); closeChanges(); setSaved('Attendance saved. Reports and forecasts use the updated record.'); }} /></div>}
           <div className="bg-white shadow rounded-lg">
             <div className="px-4 py-5 sm:p-6">
               <h3 className="text-lg font-medium text-gray-900 mb-4">
-                Student Attendance ({filteredAttendance.length} students)
+                Student Attendance ({filteredAttendance.length} students · {filter} statuses)
               </h3>
               
-              <div className="overflow-x-auto">
+              <div role="region" aria-label="Attendance table" tabIndex={0} className={`${styles.tableScroll} overflow-x-auto focus-visible:outline-2 focus-visible:outline-blue-700`}>
                 <table className="min-w-full divide-y divide-gray-200">
+                  <caption className="sr-only">Student attendance · {filter} statuses · All times IST (Asia/Kolkata)</caption>
                   <thead className="bg-gray-50">
                     <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Student
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Employee ID
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Email
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Status
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Marked At
+                      <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        Marked At (IST)
                       </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Changes</th>
+                      <th scope="col" className={`${styles.actions} px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider`}>Changes</th>
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-gray-200">
@@ -350,14 +385,13 @@ export default function LectureAttendancePage() {
                         <td className="px-6 py-4 whitespace-nowrap">
                           {record.markedAt ? (
                             <div className="text-sm text-gray-900">
-                              <div>{new Date(record.markedAt).toLocaleDateString()}</div>
-                              <div className="text-xs text-gray-500">{new Date(record.markedAt).toLocaleTimeString()}</div>
+                              {new Date(record.markedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false })} IST
                             </div>
                           ) : (
                             <span className="text-sm text-gray-400">Not marked</span>
                           )}
                         </td>
-                        <td className="px-6 py-4">
+                        <td className={`${styles.actions} px-6 py-4`}>
                           <div className="flex flex-col items-start gap-2">
                             {attendanceData.features?.attendanceOverridesEnabled && <button type="button"
                               aria-label={`Edit attendance for ${record.student.name}`}

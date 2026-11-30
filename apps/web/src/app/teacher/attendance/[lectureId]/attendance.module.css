@@ -1,0 +1,41 @@
+.tableScroll {
+  max-width: 100%;
+}
+
+@media print {
+  .page :global(nav),
+  .controls,
+  .actions {
+    display: none !important;
+  }
+
+  .page {
+    background: white;
+    color: black;
+  }
+
+  .tableScroll {
+    overflow: visible;
+  }
+
+  .tableScroll table {
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+  }
+
+  .tableScroll th,
+  .tableScroll td {
+    padding: 6px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .tableScroll thead {
+    display: table-header-group;
+  }
+
+  .tableScroll tr {
+    break-inside: avoid;
+  }
+}

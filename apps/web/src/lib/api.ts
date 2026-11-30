@@ -111,7 +111,7 @@ export const lectureApi = {
   create: (lectureData: LectureInput, signal?: AbortSignal) => api.post('/api/lectures', lectureData, { signal, timeout: 10000 }),
   getTeacherLectures: (params?: QueryParams, signal?: AbortSignal) => api.get('/api/lectures', { params, signal, timeout: 10000 }),
   getStudentLectures: (params?: QueryParams, signal?: AbortSignal) => api.get('/api/lectures/student', { params, signal, timeout: 10000 }),
-  getLecture: (id: string) => api.get(`/api/lectures/${id}`),
+  getLecture: (id: string, signal?: AbortSignal) => api.get(`/api/lectures/${id}`, { signal }),
   startQR: (id: string, signal?: AbortSignal) => api.post(`/api/lectures/${id}/start-qr`, undefined, { signal, timeout: 10000 }),
   update: (id: string, data: Partial<LectureInput>) => api.put(`/api/lectures/${id}`, data),
   delete: (id: string) => api.delete(`/api/lectures/${id}`),
@@ -122,7 +122,7 @@ export const attendanceApi = {
   getPlanner: (params: QueryParams, signal?: AbortSignal) => api.get('/api/attendance/planner', { params, signal }),
   mark: (qrData: string, signal?: AbortSignal) => api.post('/api/attendance/mark', { qrData }, { signal, timeout: 10000 }),
   getStudentHistory: (params?: QueryParams, signal?: AbortSignal) => api.get('/api/attendance/student', { params, signal }),
-  getLectureAttendance: (lectureId: string) => api.get(`/api/attendance/lecture/${lectureId}`),
+  getLectureAttendance: (lectureId: string, signal?: AbortSignal) => api.get(`/api/attendance/lecture/${lectureId}`, { signal }),
   getReport: (params?: QueryParams, signal?: AbortSignal) => api.get('/api/attendance/report', { params, signal, timeout: 10000 }),
   correct: (lectureId: string, studentId: string, data: { status: 'present' | 'late' | 'absent'; reason: string; expectedRevision: number | null }, signal?: AbortSignal) =>
     api.put(`/api/attendance/lecture/${lectureId}/student/${studentId}/override`, data, { signal }),
