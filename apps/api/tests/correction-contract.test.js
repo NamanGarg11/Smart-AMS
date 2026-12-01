@@ -202,8 +202,15 @@ describe('correction and owner audit wire contracts against real HTTP', { concur
         finally { await admin.command({ configureFailPoint: 'failCommand', mode: 'off' }); }
       }
     } finally {
-      client.off('commandStarted', track); if (transactionSession) await admin.command({ killSessions: [transactionSession] });
-      await control.close(); await mongoose.disconnect(); await connectDB(f.replica.getUri() + '&monitorCommands=true');
+      client.off('commandStarted', track);
+      try { if (transactionSession) await admin.command({ killSessions: [transactionSession] }); }
+      finally {
+        try { await control.close(); }
+        finally {
+          try { await mongoose.disconnect(); }
+          finally { await connectDB(f.replica.getUri() + '&monitorCommands=true'); }
+        }
+      }
     }
   });
 

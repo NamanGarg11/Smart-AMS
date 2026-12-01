@@ -28,7 +28,7 @@ export async function overrideAttendance(req, res) {
       if (lecture.deletedAt || !['active', 'completed'].includes(lecture.status) || !lecture.rosterFrozenAt) {
         throw fail(409, 'This lecture has no editable frozen roster');
       }
-      const student = lecture.roster.find(student => student.studentId.toString() === req.params.studentId);
+      const student = lecture.roster.find(student => student.studentId.equals(req.params.studentId));
       if (!student) throw fail(403, 'Student is not in this lecture\'s eligible roster');
       const key = { lectureId: lecture._id, studentId: student.studentId };
       const existing = await Attendance.findOne(key).session(session);

@@ -43,6 +43,43 @@ describe('audited teacher attendance overrides', { concurrency: false }, () => {
     assert.equal(roster.body.data.attendance[0].boundaryReview, 'not_applicable');
   });
 
+  test('ObjectId letter case preserves frozen eligibility, one attendance identity and reviewed revisions', async () => {
+    const studentId = 'abcdefabcdefabcdefabcdef';
+    const upper = { _id: studentId.toUpperCase() }, lower = { _id: studentId };
+    const mixed = { _id: 'aBcDeFaBcDeFaBcDeFaBcDeF' };
+    const l = await lecture({ roster: [{ studentId: new mongoose.Types.ObjectId(studentId),
+      name: 'Synthetic Historical Student', employeeId: 'S-CASE', email: 'case@example.com' }] });
+    const first = await update(l, input(), f.teacher, upper);
+    assert.equal(first.status, 200);
+    const attendanceId = first.body.data.attendance.id;
+    assert.equal(first.body.data.attendance.revision, 1);
+    for (const [target, status, expectedRevision] of [[lower, 'late', 1], [mixed, 'absent', 2]]) {
+      const result = await update(l, input({ status, expectedRevision }), f.teacher, target);
+      assert.equal(result.status, 200);
+      assert.equal(result.body.data.attendance.id, attendanceId);
+      assert.equal(result.body.data.attendance.revision, expectedRevision + 1);
+    }
+    assert.equal((await update(l, input({ expectedRevision: 2 }), f.teacher, upper)).status, 409);
+    assert.equal((await update(l, input({ expectedRevision: 3 }), f.otherTeacher, mixed)).status, 403);
+    assert.equal((await update(l, input(), f.teacher, { _id: 'FEDCBAFEDCBAFEDCBAFEDCBA' })).status, 403);
+    assert.equal((await update(l, input(), f.teacher, { _id: 'invalid-object-id' })).status, 400);
+    assert.equal(await Attendance.countDocuments(), 1);
+    const stored = await Attendance.findById(attendanceId);
+    assert.equal(stored.studentId.toString(), studentId);
+    assert.equal(stored.status, 'absent');
+    assert.equal(stored.revision, 3);
+    assert.equal((await l.constructor.findById(l._id)).attendanceRevision, 3);
+    const entries = await audits().find({}).sort({ 'after.revision': 1 }).toArray();
+    assert.equal(entries.length, 3);
+    assert.deepEqual(entries.map(entry => entry.after.revision), [1, 2, 3]);
+    assert.deepEqual(entries.map(entry => entry.before?.revision ?? null), [null, 1, 2]);
+    for (const entry of entries) {
+      assert.equal(entry.attendanceId.toString(), attendanceId);
+      assert.equal(entry.studentId.toString(), studentId);
+      assert.equal(entry.actorId.toString(), f.teacher.id);
+    }
+  });
+
   test('correction preserves scan evidence and updates the current student report and planner', async () => {
     const l = await lecture();
     const original = await scanRow(l);
