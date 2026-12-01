@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
-  title: Smart Attendance public API — planner, authentication and teacher QR slices
+  title: Smart Attendance public API — planner, authentication, QR and lecture slices
   version: 0.1.0
   description: >-
     Partial public wire contract covering GET /api/attendance/planner and the eight
     existing authentication/browser-session operations and four teacher QR lifecycle
-    operations. Remaining lecture, report and override operations are outside this document. MongoDB documents and private identity/evidence fields are not DTOs.
+    operations and six lecture CRUD/list operations. Remaining attendance, report and override operations are outside this document. MongoDB documents and private identity/evidence fields are not DTOs.
 paths:
   /api/attendance/planner:
     get:
@@ -975,6 +975,600 @@ paths:
           $ref: "#/components/responses/QRUnavailableResponse"
         "504":
           $ref: "#/components/responses/QRTransactionTimeoutResponse"
+  /api/lectures:
+    post:
+      operationId: createLecture
+      summary: create Lecture
+      description: "Teacher only. Natural identity is teacher, trimmed case-sensitive
+        lectureNumber/class/section and India calendar day. Database unique identity also reserves
+        deleted rows; duplicate returns 400. Cookie authentication only. Safe GET needs no
+        Origin/CSRF; unsafe requests require exact trusted Origin, non-cross-site fetch and
+        cookie-bound CSRF before body parsing/authentication. Global JSON/URL-encoded 64 KiB parser
+        also applies to supplied unused bodies. Shared per-account fixed-minute quota: reads 180,
+        writes 60. No anonymous security alternative."
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
+          description: Exact trusted origin.
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            $ref: "#/components/schemas/CsrfToken"
+      responses:
+        "201":
+          description: Successful createLecture
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LectureCreatedResponse"
+        "400":
+          $ref: "#/components/responses/LectureBadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/LectureUnsafeForbiddenResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitedResponse"
+        "500":
+          description: Controller includes body requestId; unexpected global handler includes it. Header
+            X-Request-ID is always present.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required:
+                      - success
+                      - message
+                      - requestId
+                    properties:
+                      success:
+                        type: boolean
+                        const: false
+                      message:
+                        type: string
+                        enum:
+                          - Error creating lecture
+                      requestId:
+                        type: string
+                  - $ref: "#/components/schemas/UnexpectedServerError"
+        "503":
+          $ref: "#/components/responses/LectureUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/RequestTimeoutResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LectureInput"
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/LectureInput"
+    get:
+      operationId: getTeacherLectures
+      summary: get Teacher Lectures
+      description: "Teacher only. Strict query allowlist page/limit/status/class/sortBy. Summary counts
+        cover the entire filtered collection, not the page. Date order is date,startTime,_id
+        descending; status sorts ascending then that date order. Attendance ranks rounded
+        frozen-roster percentage descending (unknown null after known), then the same date order; page
+        hydration may race concurrent corrections/deletions. Cookie authentication only. Safe GET
+        needs no Origin/CSRF; unsafe requests require exact trusted Origin, non-cross-site fetch and
+        cookie-bound CSRF before body parsing/authentication. Global JSON/URL-encoded 64 KiB parser
+        also applies to supplied unused bodies. Shared per-account fixed-minute quota: reads 180,
+        writes 60. No anonymous security alternative."
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 1
+          description: Single scalar wire decimal without leading zero, sign, whitespace, fraction or
+            exponent. Repeated/nested values are rejected.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+          description: Single scalar decimal, same lexical rules as page.
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - scheduled
+              - active
+              - completed
+              - cancelled
+          description: Exact scalar status.
+        - name: class
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+          description: Exact case-sensitive scalar; no trim. Empty string is accepted and applies no filter.
+            Maximum 100 UTF-16 units; schema maxLength counts code points.
+        - name: sortBy
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - date
+              - status
+              - attendance
+            default: date
+          description: Exact scalar sort.
+      responses:
+        "200":
+          description: Successful getTeacherLectures
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeacherLecturesResponse"
+        "400":
+          $ref: "#/components/responses/LectureBadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/LectureForbiddenResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitedResponse"
+        "500":
+          description: Controller omits body requestId; unexpected global handler includes it. Header
+            X-Request-ID is always present.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required:
+                      - success
+                      - message
+                    properties:
+                      success:
+                        type: boolean
+                        const: false
+                      message:
+                        type: string
+                        enum:
+                          - Error fetching lectures
+                  - $ref: "#/components/schemas/UnexpectedServerError"
+        "503":
+          $ref: "#/components/responses/LectureUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/RequestTimeoutResponse"
+  /api/lectures/student:
+    get:
+      operationId: getStudentLectures
+      summary: get Student Lectures
+      description: "Student only. Strict query allowlist page/limit/date. Eligible frozen membership or
+        current class/section when rosterFrozenAt is absent; explicit null is not absent for this
+        legacy listing fallback. Date filter spans the Asia/Kolkata day (UTC+05:30). Stable descending
+        date,startTime,_id. Cookie authentication only. Safe GET needs no Origin/CSRF; unsafe requests
+        require exact trusted Origin, non-cross-site fetch and cookie-bound CSRF before body
+        parsing/authentication. Global JSON/URL-encoded 64 KiB parser also applies to supplied unused
+        bodies. Shared per-account fixed-minute quota: reads 180, writes 60. No anonymous security
+        alternative."
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 1
+          description: Single scalar wire decimal without leading zero, sign, whitespace, fraction or
+            exponent. Repeated/nested values are rejected.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+          description: Single scalar decimal, same lexical rules as page.
+        - name: date
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+            description: Valid YYYY-MM-DD calendar day, checked by exact UTC round-trip. Calendar validity is
+              enforced by the server, not this lexical schema.
+          description: Single valid YYYY-MM-DD calendar day; server checks calendar validity.
+      responses:
+        "200":
+          description: Successful getStudentLectures
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudentLecturesResponse"
+        "400":
+          $ref: "#/components/responses/LectureBadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/LectureForbiddenResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitedResponse"
+        "500":
+          description: Controller omits body requestId; unexpected global handler includes it. Header
+            X-Request-ID is always present.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required:
+                      - success
+                      - message
+                    properties:
+                      success:
+                        type: boolean
+                        const: false
+                      message:
+                        type: string
+                        enum:
+                          - Error fetching lectures
+                  - $ref: "#/components/schemas/UnexpectedServerError"
+        "503":
+          $ref: "#/components/responses/LectureUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/RequestTimeoutResponse"
+  /api/lectures/{id}:
+    get:
+      operationId: getLecture
+      summary: get Lecture
+      description: "Owning teacher or eligible student. Student detail uses frozen roster if
+        rosterFrozenAt is truthy, otherwise current class/section; this differs from list fallback for
+        explicit legacy null. Cookie authentication only. Safe GET needs no Origin/CSRF; unsafe
+        requests require exact trusted Origin, non-cross-site fetch and cookie-bound CSRF before body
+        parsing/authentication. Global JSON/URL-encoded 64 KiB parser also applies to supplied unused
+        bodies. Shared per-account fixed-minute quota: reads 180, writes 60. No anonymous security
+        alternative."
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 24 hexadecimal ObjectId, either case; Mongoose casts casing to the same identity.
+          schema:
+            $ref: "#/components/schemas/QRObjectId"
+      responses:
+        "200":
+          description: Successful getLecture
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LectureResponse"
+        "400":
+          $ref: "#/components/responses/LectureBadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/LectureForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/LectureNotFoundResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitedResponse"
+        "500":
+          description: Controller includes body requestId; unexpected global handler includes it. Header
+            X-Request-ID is always present.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required:
+                      - success
+                      - message
+                      - requestId
+                    properties:
+                      success:
+                        type: boolean
+                        const: false
+                      message:
+                        type: string
+                        enum:
+                          - Error fetching lecture
+                      requestId:
+                        type: string
+                  - $ref: "#/components/schemas/UnexpectedServerError"
+        "503":
+          $ref: "#/components/responses/LectureUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/RequestTimeoutResponse"
+    put:
+      operationId: updateLecture
+      summary: update Lecture
+      description: "Owning teacher only. Active/completed lectures return 400. Nonempty partial update;
+        post-merge end must exceed start. Conditional write preserves the observed state/time/natural
+        identity; a concurrent change returns 409. Duplicate natural identity returns 400. Cookie
+        authentication only. Safe GET needs no Origin/CSRF; unsafe requests require exact trusted
+        Origin, non-cross-site fetch and cookie-bound CSRF before body parsing/authentication. Global
+        JSON/URL-encoded 64 KiB parser also applies to supplied unused bodies. Shared per-account
+        fixed-minute quota: reads 180, writes 60. No anonymous security alternative."
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 24 hexadecimal ObjectId, either case; Mongoose casts casing to the same identity.
+          schema:
+            $ref: "#/components/schemas/QRObjectId"
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
+          description: Exact trusted origin.
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            $ref: "#/components/schemas/CsrfToken"
+      responses:
+        "200":
+          description: Successful updateLecture
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LectureUpdatedResponse"
+        "400":
+          $ref: "#/components/responses/LectureBadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/LectureUnsafeForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/LectureNotFoundResponse"
+        "409":
+          $ref: "#/components/responses/LectureConflictResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitedResponse"
+        "500":
+          description: Controller includes body requestId; unexpected global handler includes it. Header
+            X-Request-ID is always present.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required:
+                      - success
+                      - message
+                      - requestId
+                    properties:
+                      success:
+                        type: boolean
+                        const: false
+                      message:
+                        type: string
+                        enum:
+                          - Error updating lecture
+                      requestId:
+                        type: string
+                  - $ref: "#/components/schemas/UnexpectedServerError"
+        "503":
+          $ref: "#/components/responses/LectureUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/RequestTimeoutResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LectureUpdateInput"
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/LectureUpdateInput"
+    delete:
+      operationId: deleteLecture
+      summary: delete Lecture
+      description: "Owning teacher only. Active lectures return 400; conditional delete races return 409.
+        Soft deletion cancels scheduled rows; identity remains reserved. Deleted rows are excluded
+        from list/detail/update/delete results. Cookie authentication only. Safe GET needs no
+        Origin/CSRF; unsafe requests require exact trusted Origin, non-cross-site fetch and
+        cookie-bound CSRF before body parsing/authentication. Global JSON/URL-encoded 64 KiB parser
+        also applies to supplied unused bodies. Shared per-account fixed-minute quota: reads 180,
+        writes 60. No anonymous security alternative."
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: 24 hexadecimal ObjectId, either case; Mongoose casts casing to the same identity.
+          schema:
+            $ref: "#/components/schemas/QRObjectId"
+        - name: Origin
+          in: header
+          required: true
+          schema:
+            type: string
+          description: Exact trusted origin.
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          schema:
+            $ref: "#/components/schemas/CsrfToken"
+      responses:
+        "200":
+          description: Successful deleteLecture
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LectureDeletedResponse"
+        "400":
+          $ref: "#/components/responses/LectureBadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/LectureUnsafeForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/LectureNotFoundResponse"
+        "409":
+          $ref: "#/components/responses/LectureConflictResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitedResponse"
+        "500":
+          description: Controller includes body requestId; unexpected global handler includes it. Header
+            X-Request-ID is always present.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required:
+                      - success
+                      - message
+                      - requestId
+                    properties:
+                      success:
+                        type: boolean
+                        const: false
+                      message:
+                        type: string
+                        enum:
+                          - Error deleting lecture
+                      requestId:
+                        type: string
+                  - $ref: "#/components/schemas/UnexpectedServerError"
+        "503":
+          $ref: "#/components/responses/LectureUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/RequestTimeoutResponse"
 components:
   securitySchemes:
     productionSession:
@@ -1429,6 +2023,135 @@ components:
             oneOf:
               - $ref: "#/components/schemas/Unavailable"
               - $ref: "#/components/schemas/TransactionUnavailable"
+    LectureBadRequestResponse:
+      description: Invalid scalar filters/ID, malformed JSON, invalid editable fields/time range,
+        disallowed state, or duplicate natural identity. Duplicate is 400, including identities reserved
+        by deleted lectures.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/LectureBadRequest"
+    LectureNotFoundResponse:
+      description: Lecture missing or soft deleted.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+              - success
+              - message
+            properties:
+              success:
+                type: boolean
+                const: false
+              message:
+                type: string
+                enum:
+                  - Lecture not found
+    LectureConflictResponse:
+      description: Compare-and-set no longer matches; reload before retrying.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+              - success
+              - message
+            properties:
+              success:
+                type: boolean
+                const: false
+              message:
+                type: string
+                enum:
+                  - Lecture changed; reload before updating
+                  - Lecture changed; reload before deleting
+    LectureForbiddenResponse:
+      description: Wrong role or ownership/eligibility; supplied disallowed Origin is rejected by CORS
+        before privacy headers. Unsafe Origin/cookie-bound CSRF checks precede parser and
+        authentication.
+      headers:
+        Cache-Control:
+          required: false
+          schema:
+            type: string
+            const: no-store
+        X-Robots-Tag:
+          required: false
+          schema:
+            type: string
+            const: noindex, nofollow
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/LectureForbidden"
+    LectureUnsafeForbiddenResponse:
+      description: Wrong role or ownership/eligibility; supplied disallowed Origin is rejected by CORS
+        before privacy headers. Unsafe Origin/cookie-bound CSRF checks precede parser and
+        authentication.
+      headers:
+        Cache-Control:
+          required: false
+          schema:
+            type: string
+            const: no-store
+        X-Robots-Tag:
+          required: false
+          schema:
+            type: string
+            const: noindex, nofollow
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/LectureForbidden"
+              - $ref: "#/components/schemas/CsrfForbidden"
+    LectureUnavailableResponse:
+      description: "Readiness/draining and shared request-counter failures set Retry-After: 1;
+        session-authority failure has no Retry-After. Cookies are retained."
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        Retry-After:
+          required: false
+          schema:
+            type: string
+            pattern: ^[1-9][0-9]*$
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Unavailable"
   schemas:
     AttendanceForecastStatus:
       type: string
@@ -2556,3 +3279,577 @@ components:
                 Lecture cannot be started in its current state
               ]
           }
+
+    LectureInput:
+      type: object
+      additionalProperties: false
+      required:
+        - lectureNumber
+        - lectureName
+        - subject
+        - class
+        - section
+        - date
+        - startTime
+        - endTime
+      properties:
+        lectureNumber:
+          type: string
+          pattern: ^\s*\S[\s\S]*$
+          description: Trimmed length must be 1..50 JavaScript UTF-16 code units. Raw leading/trailing
+            whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema
+            code-point lengths cannot express this trimmed UTF-16 bound.
+        lectureName:
+          type: string
+          pattern: ^\s*\S[\s\S]*$
+          description: Trimmed length must be 3..100 JavaScript UTF-16 code units. Raw leading/trailing
+            whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema
+            code-point lengths cannot express this trimmed UTF-16 bound.
+        subject:
+          type: string
+          pattern: ^\s*\S[\s\S]*$
+          description: Trimmed length must be 1..100 JavaScript UTF-16 code units. Raw leading/trailing
+            whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema
+            code-point lengths cannot express this trimmed UTF-16 bound.
+        class:
+          type: string
+          pattern: ^\s*\S[\s\S]*$
+          description: Trimmed length must be 1..100 JavaScript UTF-16 code units. Raw leading/trailing
+            whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema
+            code-point lengths cannot express this trimmed UTF-16 bound.
+        section:
+          type: string
+          pattern: ^\s*\S[\s\S]*$
+          description: Trimmed length must be 1..50 JavaScript UTF-16 code units. Raw leading/trailing
+            whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema
+            code-point lengths cannot express this trimmed UTF-16 bound.
+        date:
+          type: string
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          description: Valid YYYY-MM-DD calendar day, checked by exact UTC round-trip. Calendar validity is
+            enforced by the server, not this lexical schema.
+        startTime:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d$
+        endTime:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d$
+          description: Must be later than startTime, using merged stored/request values for updates. Server
+            enforces comparison.
+      description: Exactly eight editable fields; strings only. Teacher identity/name/department are
+        derived from the authenticated teacher. identityDay is private server-derived identity metadata,
+        never accepted or returned. JSON and URL-encoded bodies are accepted.
+    LectureUpdateInput:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        lectureNumber:
+          type: string
+          pattern: ^\s*\S[\s\S]*$
+          description: Trimmed length must be 1..50 JavaScript UTF-16 code units. Raw leading/trailing
+            whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema
+            code-point lengths cannot express this trimmed UTF-16 bound.
+        lectureName:
+          type: string
+          pattern: ^\s*\S[\s\S]*$
+          description: Trimmed length must be 3..100 JavaScript UTF-16 code units. Raw leading/trailing
+            whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema
+            code-point lengths cannot express this trimmed UTF-16 bound.
+        subject:
+          type: string
+          pattern: ^\s*\S[\s\S]*$
+          description: Trimmed length must be 1..100 JavaScript UTF-16 code units. Raw leading/trailing
+            whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema
+            code-point lengths cannot express this trimmed UTF-16 bound.
+        class:
+          type: string
+          pattern: ^\s*\S[\s\S]*$
+          description: Trimmed length must be 1..100 JavaScript UTF-16 code units. Raw leading/trailing
+            whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema
+            code-point lengths cannot express this trimmed UTF-16 bound.
+        section:
+          type: string
+          pattern: ^\s*\S[\s\S]*$
+          description: Trimmed length must be 1..50 JavaScript UTF-16 code units. Raw leading/trailing
+            whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema
+            code-point lengths cannot express this trimmed UTF-16 bound.
+        date:
+          type: string
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          description: Valid YYYY-MM-DD calendar day, checked by exact UTC round-trip. Calendar validity is
+            enforced by the server, not this lexical schema.
+        startTime:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d$
+        endTime:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d$
+          description: Must be later than startTime, using merged stored/request values for updates. Server
+            enforces comparison.
+      minProperties: 1
+      description: Nonempty partial update of the eight editable fields. Unknown fields are rejected. PUT
+        currently has partial-update semantics. Stored legacy single-hour times may remain unchanged;
+        newly supplied times require HH:MM.
+    CreatedLecture:
+      type: object
+      additionalProperties: false
+      required:
+        - _id
+        - lectureNumber
+        - lectureName
+        - subject
+        - class
+        - section
+        - department
+        - teacherId
+        - teacherName
+        - date
+        - startTime
+        - endTime
+        - status
+        - qrSessionActive
+        - qrSessionStartTime
+        - qrSessionEndTime
+        - totalStudents
+        - presentStudents
+        - absentStudents
+        - attendanceRevision
+        - __v
+        - createdAt
+        - updatedAt
+      properties:
+        _id:
+          $ref: "#/components/schemas/QRObjectId"
+        lectureNumber:
+          type: string
+        lectureName:
+          type: string
+        subject:
+          type: string
+        class:
+          type: string
+        section:
+          type: string
+        department:
+          type: string
+        teacherId:
+          $ref: "#/components/schemas/QRObjectId"
+        teacherName:
+          type: string
+        date:
+          type: string
+          description: Serialized stored date/time.
+        startTime:
+          type: string
+          description: Stored time; historical single-hour values such as 9:00 are preserved.
+        endTime:
+          type: string
+        status:
+          type: string
+          enum:
+            - scheduled
+            - active
+            - completed
+            - cancelled
+        qrSessionActive:
+          type: boolean
+        qrSessionStartTime:
+          type:
+            - string
+            - "null"
+        qrSessionEndTime:
+          type:
+            - string
+            - "null"
+        totalStudents:
+          type: number
+        presentStudents:
+          type: number
+        absentStudents:
+          type: number
+        attendanceRevision:
+          type: number
+        activeQrSessionId:
+          type:
+            - string
+            - "null"
+        rosterFrozenAt:
+          type:
+            - string
+            - "null"
+        deletedAt:
+          type:
+            - string
+            - "null"
+        __v:
+          type:
+            - number
+            - "null"
+        createdAt:
+          type:
+            - string
+            - "null"
+        updatedAt:
+          type:
+            - string
+            - "null"
+      description: Raw newly-created Mongoose JSON projection. It does not include derived lateStudents,
+        attendedStudents, attendancePercentage or rosterCoverage. identityDay is removed by the existing
+        toJSON transform. Core newly-created counters and QR times receive model defaults. Legacy
+        metadata may be omitted/null in read projections; roster and arbitrary database fields are not
+        part of these closed schemas.
+    Lecture:
+      type: object
+      additionalProperties: false
+      required:
+        - _id
+        - lectureNumber
+        - lectureName
+        - subject
+        - class
+        - section
+        - department
+        - teacherId
+        - teacherName
+        - date
+        - startTime
+        - endTime
+        - status
+        - qrSessionActive
+        - qrSessionStartTime
+        - qrSessionEndTime
+        - totalStudents
+        - presentStudents
+        - absentStudents
+        - attendanceRevision
+        - activeQrSessionId
+        - lateStudents
+        - attendedStudents
+        - attendancePercentage
+        - rosterCoverage
+      properties:
+        _id:
+          $ref: "#/components/schemas/QRObjectId"
+        lectureNumber:
+          type: string
+        lectureName:
+          type: string
+        subject:
+          type: string
+        class:
+          type: string
+        section:
+          type: string
+        department:
+          type: string
+        teacherId:
+          $ref: "#/components/schemas/QRObjectId"
+        teacherName:
+          type: string
+        date:
+          type: string
+          description: Serialized stored date/time.
+        startTime:
+          type: string
+          description: Stored time; historical single-hour values such as 9:00 are preserved.
+        endTime:
+          type: string
+        status:
+          type: string
+          enum:
+            - scheduled
+            - active
+            - completed
+            - cancelled
+        qrSessionActive:
+          type: boolean
+        qrSessionStartTime:
+          type:
+            - string
+            - "null"
+        qrSessionEndTime:
+          type:
+            - string
+            - "null"
+        totalStudents:
+          type:
+            - number
+            - "null"
+        presentStudents:
+          type: number
+        absentStudents:
+          type:
+            - number
+            - "null"
+        attendanceRevision:
+          type:
+            - number
+            - "null"
+        activeQrSessionId:
+          type:
+            - string
+            - "null"
+        rosterFrozenAt:
+          type:
+            - string
+            - "null"
+        deletedAt:
+          type:
+            - string
+            - "null"
+        __v:
+          type:
+            - number
+            - "null"
+        createdAt:
+          type:
+            - string
+            - "null"
+        updatedAt:
+          type:
+            - string
+            - "null"
+        lateStudents:
+          type: number
+        attendedStudents:
+          type: number
+        attendancePercentage:
+          type:
+            - number
+            - "null"
+        rosterCoverage:
+          type: string
+          enum:
+            - frozen
+            - unknown
+      description: "Derived read projection; roster and identityDay are excluded. Frozen roster counts
+        include eligible present+late records only, absent=max(0,total-attended), rounded percentage,
+        zero for an empty roster. Unknown coverage has null percentage; stored legacy total/absent
+        values (including null) remain. QR session fields are derived from live sessions:
+        activeQrSessionId and both QR times are always string or null. Exposed
+        rosterFrozenAt/deletedAt/revision/version/timestamps are retained; legacy optional metadata can
+        be missing/null. This projection is not a database snapshot."
+    LecturePagination:
+      type: object
+      additionalProperties: false
+      required:
+        - current
+        - pages
+        - total
+      properties:
+        current:
+          type: integer
+          minimum: 1
+        pages:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          minimum: 0
+    TeacherLecturePage:
+      type: object
+      additionalProperties: false
+      required:
+        - lectures
+        - summary
+        - pagination
+      properties:
+        lectures:
+          type: array
+          items:
+            $ref: "#/components/schemas/Lecture"
+        summary:
+          type: object
+          additionalProperties: false
+          required:
+            - totalLectures
+            - activeSessions
+          properties:
+            totalLectures:
+              type: integer
+              minimum: 0
+            activeSessions:
+              type: integer
+              minimum: 0
+        pagination:
+          $ref: "#/components/schemas/LecturePagination"
+    StudentLecturePage:
+      type: object
+      additionalProperties: false
+      required:
+        - lectures
+        - pagination
+      properties:
+        lectures:
+          type: array
+          items:
+            $ref: "#/components/schemas/Lecture"
+        pagination:
+          $ref: "#/components/schemas/LecturePagination"
+    LectureCreatedResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - message
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+          const: Lecture created successfully
+        data:
+          type: object
+          additionalProperties: false
+          required:
+            - lecture
+          properties:
+            lecture:
+              $ref: "#/components/schemas/CreatedLecture"
+    LectureResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required:
+            - lecture
+          properties:
+            lecture:
+              $ref: "#/components/schemas/Lecture"
+    LectureUpdatedResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - message
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+          const: Lecture updated successfully
+        data:
+          type: object
+          additionalProperties: false
+          required:
+            - lecture
+          properties:
+            lecture:
+              $ref: "#/components/schemas/Lecture"
+    LectureDeletedResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - message
+      properties:
+        success:
+          type: boolean
+          const: true
+        message:
+          type: string
+          const: Lecture deleted successfully
+    TeacherLecturesResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: "#/components/schemas/TeacherLecturePage"
+    StudentLecturesResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: "#/components/schemas/StudentLecturePage"
+    LectureBadRequest:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - success
+            - message
+          properties:
+            success:
+              type: boolean
+              const: false
+            message:
+              type: string
+              enum:
+                - Invalid JSON body
+                - Invalid lecture ID
+                - Invalid lecture filters
+                - Lecture with this number already exists for this class and date
+                - Cannot update active or completed lectures
+                - Cannot delete active lectures
+                - End time must be later than start time
+        - type: object
+          additionalProperties: false
+          required:
+            - success
+            - message
+            - errors
+          properties:
+            success:
+              type: boolean
+              const: false
+            message:
+              type: string
+              const: Validation failed
+            errors:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                additionalProperties: false
+                required:
+                  - field
+                  - message
+                properties:
+                  field:
+                    type: string
+                  message:
+                    type: string
+    LectureForbidden:
+      oneOf:
+        - $ref: "#/components/schemas/CorsForbidden"
+        - type: object
+          additionalProperties: false
+          required:
+            - success
+            - message
+          properties:
+            success:
+              type: boolean
+              const: false
+            message:
+              type: string
+              enum:
+                - Access denied
+                - Only teachers can create lectures
+                - Access denied. students are not allowed to access this resource.
+                - Access denied. teachers are not allowed to access this resource.

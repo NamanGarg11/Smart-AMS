@@ -1,40 +1,13 @@
-import type { components } from '../../../../packages/contracts/src/api';
+import type { components, operations } from '../../../../packages/contracts/src/api';
 
 export type User = components['schemas']['PublicUser'];
 export type PublicSession = components['schemas']['PublicSession'];
 
-export interface Lecture {
-  _id: string;
-  lectureNumber: string;
-  lectureName: string;
-  subject: string;
-  class: string;
-  section: string;
-  department: string;
-  teacherId: string;
-  teacherName: string;
-  date: string;
-  startTime: string;
-  endTime: string;
-  status: 'scheduled' | 'active' | 'completed' | 'cancelled';
-  qrSessionActive: boolean;
-  qrSessionStartTime?: string;
-  qrSessionEndTime?: string;
-  totalStudents: number;
-  presentStudents: number;
-  absentStudents: number;
-  lateStudents: number;
-  attendedStudents: number;
-  attendancePercentage: number | null;
-  rosterCoverage: 'frozen' | 'unknown';
-  activeQrSessionId?: string | null;
-}
-
-export interface TeacherLecturePage {
-  lectures: Lecture[];
-  summary: { totalLectures: number; activeSessions: number };
-  pagination: { current: number; pages: number; total: number };
-}
+export type Lecture = components['schemas']['Lecture'];
+export type TeacherLecturePage = components['schemas']['TeacherLecturePage'];
+export type TeacherLectureQuery = operations['getTeacherLectures']['parameters']['query'];
+export type StudentLectureQuery = operations['getStudentLectures']['parameters']['query'];
+export type LectureUpdateInput = components['schemas']['LectureUpdateInput'];
 
 export interface AttendanceRecord {
   lastCorrectedAt?: string | null;
@@ -63,7 +36,7 @@ export interface ApiResponse<T> {
 export type RegistrationInput = components['schemas']['RegistrationInput'];
 export type LoginInput = components['schemas']['LoginInput'];
 
-export type LectureInput = Pick<Lecture, 'lectureNumber' | 'lectureName' | 'subject' | 'class' | 'section' | 'date' | 'startTime' | 'endTime'>;
+export type LectureInput = components['schemas']['LectureInput'];
 export type QueryParams = Record<string, string | number | undefined>;
 
 // UI state permits clearing a stale image while retaining the session timing.

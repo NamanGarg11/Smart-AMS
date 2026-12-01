@@ -264,6 +264,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lectures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get Teacher Lectures
+         * @description Teacher only. Strict query allowlist page/limit/status/class/sortBy. Summary counts cover the entire filtered collection, not the page. Date order is date,startTime,_id descending; status sorts ascending then that date order. Attendance ranks rounded frozen-roster percentage descending (unknown null after known), then the same date order; page hydration may race concurrent corrections/deletions. Cookie authentication only. Safe GET needs no Origin/CSRF; unsafe requests require exact trusted Origin, non-cross-site fetch and cookie-bound CSRF before body parsing/authentication. Global JSON/URL-encoded 64 KiB parser also applies to supplied unused bodies. Shared per-account fixed-minute quota: reads 180, writes 60. No anonymous security alternative.
+         */
+        get: operations["getTeacherLectures"];
+        put?: never;
+        /**
+         * create Lecture
+         * @description Teacher only. Natural identity is teacher, trimmed case-sensitive lectureNumber/class/section and India calendar day. Database unique identity also reserves deleted rows; duplicate returns 400. Cookie authentication only. Safe GET needs no Origin/CSRF; unsafe requests require exact trusted Origin, non-cross-site fetch and cookie-bound CSRF before body parsing/authentication. Global JSON/URL-encoded 64 KiB parser also applies to supplied unused bodies. Shared per-account fixed-minute quota: reads 180, writes 60. No anonymous security alternative.
+         */
+        post: operations["createLecture"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lectures/student": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get Student Lectures
+         * @description Student only. Strict query allowlist page/limit/date. Eligible frozen membership or current class/section when rosterFrozenAt is absent; explicit null is not absent for this legacy listing fallback. Date filter spans the Asia/Kolkata day (UTC+05:30). Stable descending date,startTime,_id. Cookie authentication only. Safe GET needs no Origin/CSRF; unsafe requests require exact trusted Origin, non-cross-site fetch and cookie-bound CSRF before body parsing/authentication. Global JSON/URL-encoded 64 KiB parser also applies to supplied unused bodies. Shared per-account fixed-minute quota: reads 180, writes 60. No anonymous security alternative.
+         */
+        get: operations["getStudentLectures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lectures/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get Lecture
+         * @description Owning teacher or eligible student. Student detail uses frozen roster if rosterFrozenAt is truthy, otherwise current class/section; this differs from list fallback for explicit legacy null. Cookie authentication only. Safe GET needs no Origin/CSRF; unsafe requests require exact trusted Origin, non-cross-site fetch and cookie-bound CSRF before body parsing/authentication. Global JSON/URL-encoded 64 KiB parser also applies to supplied unused bodies. Shared per-account fixed-minute quota: reads 180, writes 60. No anonymous security alternative.
+         */
+        get: operations["getLecture"];
+        /**
+         * update Lecture
+         * @description Owning teacher only. Active/completed lectures return 400. Nonempty partial update; post-merge end must exceed start. Conditional write preserves the observed state/time/natural identity; a concurrent change returns 409. Duplicate natural identity returns 400. Cookie authentication only. Safe GET needs no Origin/CSRF; unsafe requests require exact trusted Origin, non-cross-site fetch and cookie-bound CSRF before body parsing/authentication. Global JSON/URL-encoded 64 KiB parser also applies to supplied unused bodies. Shared per-account fixed-minute quota: reads 180, writes 60. No anonymous security alternative.
+         */
+        put: operations["updateLecture"];
+        post?: never;
+        /**
+         * delete Lecture
+         * @description Owning teacher only. Active lectures return 400; conditional delete races return 409. Soft deletion cancels scheduled rows; identity remains reserved. Deleted rows are excluded from list/detail/update/delete results. Cookie authentication only. Safe GET needs no Origin/CSRF; unsafe requests require exact trusted Origin, non-cross-site fetch and cookie-bound CSRF before body parsing/authentication. Global JSON/URL-encoded 64 KiB parser also applies to supplied unused bodies. Shared per-account fixed-minute quota: reads 180, writes 60. No anonymous security alternative.
+         */
+        delete: operations["deleteLecture"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -794,6 +866,190 @@ export interface components {
             /** @enum {string} */
             message: "QR payload is unavailable; stop this session before retrying" | "Lecture has ended and cannot be reopened" | "Lecture cannot be started in its current state";
         };
+        /** @description Exactly eight editable fields; strings only. Teacher identity/name/department are derived from the authenticated teacher. identityDay is private server-derived identity metadata, never accepted or returned. JSON and URL-encoded bodies are accepted. */
+        LectureInput: {
+            /** @description Trimmed length must be 1..50 JavaScript UTF-16 code units. Raw leading/trailing whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema code-point lengths cannot express this trimmed UTF-16 bound. */
+            lectureNumber: string;
+            /** @description Trimmed length must be 3..100 JavaScript UTF-16 code units. Raw leading/trailing whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema code-point lengths cannot express this trimmed UTF-16 bound. */
+            lectureName: string;
+            /** @description Trimmed length must be 1..100 JavaScript UTF-16 code units. Raw leading/trailing whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema code-point lengths cannot express this trimmed UTF-16 bound. */
+            subject: string;
+            /** @description Trimmed length must be 1..100 JavaScript UTF-16 code units. Raw leading/trailing whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema code-point lengths cannot express this trimmed UTF-16 bound. */
+            class: string;
+            /** @description Trimmed length must be 1..50 JavaScript UTF-16 code units. Raw leading/trailing whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema code-point lengths cannot express this trimmed UTF-16 bound. */
+            section: string;
+            /** @description Valid YYYY-MM-DD calendar day, checked by exact UTC round-trip. Calendar validity is enforced by the server, not this lexical schema. */
+            date: string;
+            startTime: string;
+            /** @description Must be later than startTime, using merged stored/request values for updates. Server enforces comparison. */
+            endTime: string;
+        };
+        /** @description Nonempty partial update of the eight editable fields. Unknown fields are rejected. PUT currently has partial-update semantics. Stored legacy single-hour times may remain unchanged; newly supplied times require HH:MM. */
+        LectureUpdateInput: {
+            /** @description Trimmed length must be 1..50 JavaScript UTF-16 code units. Raw leading/trailing whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema code-point lengths cannot express this trimmed UTF-16 bound. */
+            lectureNumber?: string;
+            /** @description Trimmed length must be 3..100 JavaScript UTF-16 code units. Raw leading/trailing whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema code-point lengths cannot express this trimmed UTF-16 bound. */
+            lectureName?: string;
+            /** @description Trimmed length must be 1..100 JavaScript UTF-16 code units. Raw leading/trailing whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema code-point lengths cannot express this trimmed UTF-16 bound. */
+            subject?: string;
+            /** @description Trimmed length must be 1..100 JavaScript UTF-16 code units. Raw leading/trailing whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema code-point lengths cannot express this trimmed UTF-16 bound. */
+            class?: string;
+            /** @description Trimmed length must be 1..50 JavaScript UTF-16 code units. Raw leading/trailing whitespace is accepted and trimmed. Server validation is authoritative; JSON Schema code-point lengths cannot express this trimmed UTF-16 bound. */
+            section?: string;
+            /** @description Valid YYYY-MM-DD calendar day, checked by exact UTC round-trip. Calendar validity is enforced by the server, not this lexical schema. */
+            date?: string;
+            startTime?: string;
+            /** @description Must be later than startTime, using merged stored/request values for updates. Server enforces comparison. */
+            endTime?: string;
+        };
+        /** @description Raw newly-created Mongoose JSON projection. It does not include derived lateStudents, attendedStudents, attendancePercentage or rosterCoverage. identityDay is removed by the existing toJSON transform. Core newly-created counters and QR times receive model defaults. Legacy metadata may be omitted/null in read projections; roster and arbitrary database fields are not part of these closed schemas. */
+        CreatedLecture: {
+            _id: components["schemas"]["QRObjectId"];
+            lectureNumber: string;
+            lectureName: string;
+            subject: string;
+            class: string;
+            section: string;
+            department: string;
+            teacherId: components["schemas"]["QRObjectId"];
+            teacherName: string;
+            /** @description Serialized stored date/time. */
+            date: string;
+            /** @description Stored time; historical single-hour values such as 9:00 are preserved. */
+            startTime: string;
+            endTime: string;
+            /** @enum {string} */
+            status: "scheduled" | "active" | "completed" | "cancelled";
+            qrSessionActive: boolean;
+            qrSessionStartTime: string | null;
+            qrSessionEndTime: string | null;
+            totalStudents: number;
+            presentStudents: number;
+            absentStudents: number;
+            attendanceRevision: number;
+            activeQrSessionId?: string | null;
+            rosterFrozenAt?: string | null;
+            deletedAt?: string | null;
+            __v: number | null;
+            createdAt: string | null;
+            updatedAt: string | null;
+        };
+        /** @description Derived read projection; roster and identityDay are excluded. Frozen roster counts include eligible present+late records only, absent=max(0,total-attended), rounded percentage, zero for an empty roster. Unknown coverage has null percentage; stored legacy total/absent values (including null) remain. QR session fields are derived from live sessions: activeQrSessionId and both QR times are always string or null. Exposed rosterFrozenAt/deletedAt/revision/version/timestamps are retained; legacy optional metadata can be missing/null. This projection is not a database snapshot. */
+        Lecture: {
+            _id: components["schemas"]["QRObjectId"];
+            lectureNumber: string;
+            lectureName: string;
+            subject: string;
+            class: string;
+            section: string;
+            department: string;
+            teacherId: components["schemas"]["QRObjectId"];
+            teacherName: string;
+            /** @description Serialized stored date/time. */
+            date: string;
+            /** @description Stored time; historical single-hour values such as 9:00 are preserved. */
+            startTime: string;
+            endTime: string;
+            /** @enum {string} */
+            status: "scheduled" | "active" | "completed" | "cancelled";
+            qrSessionActive: boolean;
+            qrSessionStartTime: string | null;
+            qrSessionEndTime: string | null;
+            totalStudents: number | null;
+            presentStudents: number;
+            absentStudents: number | null;
+            attendanceRevision: number | null;
+            activeQrSessionId: string | null;
+            rosterFrozenAt?: string | null;
+            deletedAt?: string | null;
+            __v?: number | null;
+            createdAt?: string | null;
+            updatedAt?: string | null;
+            lateStudents: number;
+            attendedStudents: number;
+            attendancePercentage: number | null;
+            /** @enum {string} */
+            rosterCoverage: "frozen" | "unknown";
+        };
+        LecturePagination: {
+            current: number;
+            pages: number;
+            total: number;
+        };
+        TeacherLecturePage: {
+            lectures: components["schemas"]["Lecture"][];
+            summary: {
+                totalLectures: number;
+                activeSessions: number;
+            };
+            pagination: components["schemas"]["LecturePagination"];
+        };
+        StudentLecturePage: {
+            lectures: components["schemas"]["Lecture"][];
+            pagination: components["schemas"]["LecturePagination"];
+        };
+        LectureCreatedResponse: {
+            /** @constant */
+            success: true;
+            /** @constant */
+            message: "Lecture created successfully";
+            data: {
+                lecture: components["schemas"]["CreatedLecture"];
+            };
+        };
+        LectureResponse: {
+            /** @constant */
+            success: true;
+            data: {
+                lecture: components["schemas"]["Lecture"];
+            };
+        };
+        LectureUpdatedResponse: {
+            /** @constant */
+            success: true;
+            /** @constant */
+            message: "Lecture updated successfully";
+            data: {
+                lecture: components["schemas"]["Lecture"];
+            };
+        };
+        LectureDeletedResponse: {
+            /** @constant */
+            success: true;
+            /** @constant */
+            message: "Lecture deleted successfully";
+        };
+        TeacherLecturesResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["TeacherLecturePage"];
+        };
+        StudentLecturesResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["StudentLecturePage"];
+        };
+        LectureBadRequest: {
+            /** @constant */
+            success: false;
+            /** @enum {string} */
+            message: "Invalid JSON body" | "Invalid lecture ID" | "Invalid lecture filters" | "Lecture with this number already exists for this class and date" | "Cannot update active or completed lectures" | "Cannot delete active lectures" | "End time must be later than start time";
+        } | {
+            /** @constant */
+            success: false;
+            /** @constant */
+            message: "Validation failed";
+            errors: {
+                field: string;
+                message: string;
+            }[];
+        };
+        LectureForbidden: components["schemas"]["CorsForbidden"] | {
+            /** @constant */
+            success: false;
+            /** @enum {string} */
+            message: "Access denied" | "Only teachers can create lectures" | "Access denied. students are not allowed to access this resource." | "Access denied. teachers are not allowed to access this resource.";
+        };
     };
     responses: {
         /** @description Invalid body, malformed JSON or operation-specific input. Validation errors contain field/message pairs without submitted values. */
@@ -1093,6 +1349,89 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["Unavailable"] | components["schemas"]["TransactionUnavailable"];
+            };
+        };
+        /** @description Invalid scalar filters/ID, malformed JSON, invalid editable fields/time range, disallowed state, or duplicate natural identity. Duplicate is 400, including identities reserved by deleted lectures. */
+        LectureBadRequestResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["NoStore"];
+                "X-Robots-Tag": components["headers"]["NoRobots"];
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["LectureBadRequest"];
+            };
+        };
+        /** @description Lecture missing or soft deleted. */
+        LectureNotFoundResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["NoStore"];
+                "X-Robots-Tag": components["headers"]["NoRobots"];
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @constant */
+                    success: false;
+                    /** @enum {string} */
+                    message: "Lecture not found";
+                };
+            };
+        };
+        /** @description Compare-and-set no longer matches; reload before retrying. */
+        LectureConflictResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["NoStore"];
+                "X-Robots-Tag": components["headers"]["NoRobots"];
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @constant */
+                    success: false;
+                    /** @enum {string} */
+                    message: "Lecture changed; reload before updating" | "Lecture changed; reload before deleting";
+                };
+            };
+        };
+        /** @description Wrong role or ownership/eligibility; supplied disallowed Origin is rejected by CORS before privacy headers. Unsafe Origin/cookie-bound CSRF checks precede parser and authentication. */
+        LectureForbiddenResponse: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                "X-Robots-Tag"?: "noindex, nofollow";
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["LectureForbidden"];
+            };
+        };
+        /** @description Wrong role or ownership/eligibility; supplied disallowed Origin is rejected by CORS before privacy headers. Unsafe Origin/cookie-bound CSRF checks precede parser and authentication. */
+        LectureUnsafeForbiddenResponse: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                "X-Robots-Tag"?: "noindex, nofollow";
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["LectureForbidden"] | components["schemas"]["CsrfForbidden"];
+            };
+        };
+        /** @description Readiness/draining and shared request-counter failures set Retry-After: 1; session-authority failure has no Retry-After. Cookies are retained. */
+        LectureUnavailableResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["NoStore"];
+                "X-Robots-Tag": components["headers"]["NoRobots"];
+                "X-Request-ID": components["headers"]["RequestId"];
+                "Retry-After"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Unavailable"];
             };
         };
     };
@@ -1855,6 +2194,346 @@ export interface operations {
             };
             503: components["responses"]["QRUnavailableResponse"];
             504: components["responses"]["QRTransactionTimeoutResponse"];
+        };
+    };
+    getTeacherLectures: {
+        parameters: {
+            query?: {
+                /** @description Single scalar wire decimal without leading zero, sign, whitespace, fraction or exponent. Repeated/nested values are rejected. */
+                page?: number;
+                /** @description Single scalar decimal, same lexical rules as page. */
+                limit?: number;
+                /** @description Exact scalar status. */
+                status?: "scheduled" | "active" | "completed" | "cancelled";
+                /** @description Exact case-sensitive scalar; no trim. Empty string is accepted and applies no filter. Maximum 100 UTF-16 units; schema maxLength counts code points. */
+                class?: string;
+                /** @description Exact scalar sort. */
+                sortBy?: "date" | "status" | "attendance";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful getTeacherLectures */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherLecturesResponse"];
+                };
+            };
+            400: components["responses"]["LectureBadRequestResponse"];
+            401: components["responses"]["UnauthenticatedResponse"];
+            403: components["responses"]["LectureForbiddenResponse"];
+            413: components["responses"]["PayloadTooLargeResponse"];
+            429: components["responses"]["RateLimitedResponse"];
+            /** @description Controller omits body requestId; unexpected global handler includes it. Header X-Request-ID is always present. */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        /** @enum {string} */
+                        message: "Error fetching lectures";
+                    } | components["schemas"]["UnexpectedServerError"];
+                };
+            };
+            503: components["responses"]["LectureUnavailableResponse"];
+            504: components["responses"]["RequestTimeoutResponse"];
+        };
+    };
+    createLecture: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted origin. */
+                Origin: string;
+                "X-CSRF-Token": components["schemas"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LectureInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["LectureInput"];
+            };
+        };
+        responses: {
+            /** @description Successful createLecture */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LectureCreatedResponse"];
+                };
+            };
+            400: components["responses"]["LectureBadRequestResponse"];
+            401: components["responses"]["UnauthenticatedResponse"];
+            403: components["responses"]["LectureUnsafeForbiddenResponse"];
+            413: components["responses"]["PayloadTooLargeResponse"];
+            429: components["responses"]["RateLimitedResponse"];
+            /** @description Controller includes body requestId; unexpected global handler includes it. Header X-Request-ID is always present. */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        /** @enum {string} */
+                        message: "Error creating lecture";
+                        requestId: string;
+                    } | components["schemas"]["UnexpectedServerError"];
+                };
+            };
+            503: components["responses"]["LectureUnavailableResponse"];
+            504: components["responses"]["RequestTimeoutResponse"];
+        };
+    };
+    getStudentLectures: {
+        parameters: {
+            query?: {
+                /** @description Single scalar wire decimal without leading zero, sign, whitespace, fraction or exponent. Repeated/nested values are rejected. */
+                page?: number;
+                /** @description Single scalar decimal, same lexical rules as page. */
+                limit?: number;
+                /** @description Single valid YYYY-MM-DD calendar day; server checks calendar validity. */
+                date?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful getStudentLectures */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentLecturesResponse"];
+                };
+            };
+            400: components["responses"]["LectureBadRequestResponse"];
+            401: components["responses"]["UnauthenticatedResponse"];
+            403: components["responses"]["LectureForbiddenResponse"];
+            413: components["responses"]["PayloadTooLargeResponse"];
+            429: components["responses"]["RateLimitedResponse"];
+            /** @description Controller omits body requestId; unexpected global handler includes it. Header X-Request-ID is always present. */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        /** @enum {string} */
+                        message: "Error fetching lectures";
+                    } | components["schemas"]["UnexpectedServerError"];
+                };
+            };
+            503: components["responses"]["LectureUnavailableResponse"];
+            504: components["responses"]["RequestTimeoutResponse"];
+        };
+    };
+    getLecture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 24 hexadecimal ObjectId, either case; Mongoose casts casing to the same identity. */
+                id: components["schemas"]["QRObjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful getLecture */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LectureResponse"];
+                };
+            };
+            400: components["responses"]["LectureBadRequestResponse"];
+            401: components["responses"]["UnauthenticatedResponse"];
+            403: components["responses"]["LectureForbiddenResponse"];
+            404: components["responses"]["LectureNotFoundResponse"];
+            413: components["responses"]["PayloadTooLargeResponse"];
+            429: components["responses"]["RateLimitedResponse"];
+            /** @description Controller includes body requestId; unexpected global handler includes it. Header X-Request-ID is always present. */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        /** @enum {string} */
+                        message: "Error fetching lecture";
+                        requestId: string;
+                    } | components["schemas"]["UnexpectedServerError"];
+                };
+            };
+            503: components["responses"]["LectureUnavailableResponse"];
+            504: components["responses"]["RequestTimeoutResponse"];
+        };
+    };
+    updateLecture: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted origin. */
+                Origin: string;
+                "X-CSRF-Token": components["schemas"]["CsrfToken"];
+            };
+            path: {
+                /** @description 24 hexadecimal ObjectId, either case; Mongoose casts casing to the same identity. */
+                id: components["schemas"]["QRObjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LectureUpdateInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["LectureUpdateInput"];
+            };
+        };
+        responses: {
+            /** @description Successful updateLecture */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LectureUpdatedResponse"];
+                };
+            };
+            400: components["responses"]["LectureBadRequestResponse"];
+            401: components["responses"]["UnauthenticatedResponse"];
+            403: components["responses"]["LectureUnsafeForbiddenResponse"];
+            404: components["responses"]["LectureNotFoundResponse"];
+            409: components["responses"]["LectureConflictResponse"];
+            413: components["responses"]["PayloadTooLargeResponse"];
+            429: components["responses"]["RateLimitedResponse"];
+            /** @description Controller includes body requestId; unexpected global handler includes it. Header X-Request-ID is always present. */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        /** @enum {string} */
+                        message: "Error updating lecture";
+                        requestId: string;
+                    } | components["schemas"]["UnexpectedServerError"];
+                };
+            };
+            503: components["responses"]["LectureUnavailableResponse"];
+            504: components["responses"]["RequestTimeoutResponse"];
+        };
+    };
+    deleteLecture: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted origin. */
+                Origin: string;
+                "X-CSRF-Token": components["schemas"]["CsrfToken"];
+            };
+            path: {
+                /** @description 24 hexadecimal ObjectId, either case; Mongoose casts casing to the same identity. */
+                id: components["schemas"]["QRObjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful deleteLecture */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LectureDeletedResponse"];
+                };
+            };
+            400: components["responses"]["LectureBadRequestResponse"];
+            401: components["responses"]["UnauthenticatedResponse"];
+            403: components["responses"]["LectureUnsafeForbiddenResponse"];
+            404: components["responses"]["LectureNotFoundResponse"];
+            409: components["responses"]["LectureConflictResponse"];
+            413: components["responses"]["PayloadTooLargeResponse"];
+            429: components["responses"]["RateLimitedResponse"];
+            /** @description Controller includes body requestId; unexpected global handler includes it. Header X-Request-ID is always present. */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        /** @enum {string} */
+                        message: "Error deleting lecture";
+                        requestId: string;
+                    } | components["schemas"]["UnexpectedServerError"];
+                };
+            };
+            503: components["responses"]["LectureUnavailableResponse"];
+            504: components["responses"]["RequestTimeoutResponse"];
         };
     };
 }

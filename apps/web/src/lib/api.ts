@@ -1,6 +1,6 @@
 import type { components, operations } from '../../../../packages/contracts/src/api';
 import axios, { AxiosError, CanceledError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
-import type { RegistrationInput, LoginInput, LectureInput, QueryParams } from '@/types';
+import type { RegistrationInput, LoginInput, LectureInput, LectureUpdateInput, TeacherLectureQuery, StudentLectureQuery, QueryParams } from '@/types';
 
 type QRStartResponse = operations['startQRSession']['responses'][200]['content']['application/json'];
 type QRRefreshResponse = operations['refreshQRToken']['responses'][200]['content']['application/json'];
@@ -114,13 +114,13 @@ export const authApi = {
 
 // Lecture API
 export const lectureApi = {
-  create: (lectureData: LectureInput, signal?: AbortSignal) => api.post('/api/lectures', lectureData, { signal, timeout: 10000 }),
-  getTeacherLectures: (params?: QueryParams, signal?: AbortSignal) => api.get('/api/lectures', { params, signal, timeout: 10000 }),
-  getStudentLectures: (params?: QueryParams, signal?: AbortSignal) => api.get('/api/lectures/student', { params, signal, timeout: 10000 }),
-  getLecture: (id: string, signal?: AbortSignal) => api.get(`/api/lectures/${id}`, { signal }),
+  create: (lectureData: LectureInput, signal?: AbortSignal) => api.post<components['schemas']['LectureCreatedResponse'], AxiosResponse<components['schemas']['LectureCreatedResponse']>, LectureInput>('/api/lectures', lectureData, { signal, timeout: 10000 }),
+  getTeacherLectures: (params?: TeacherLectureQuery, signal?: AbortSignal) => api.get<components['schemas']['TeacherLecturesResponse']>('/api/lectures', { params, signal, timeout: 10000 }),
+  getStudentLectures: (params?: StudentLectureQuery, signal?: AbortSignal) => api.get<components['schemas']['StudentLecturesResponse']>('/api/lectures/student', { params, signal, timeout: 10000 }),
+  getLecture: (id: string, signal?: AbortSignal) => api.get<components['schemas']['LectureResponse']>(`/api/lectures/${id}`, { signal }),
   startQR: (id: string, signal?: AbortSignal) => api.post<QRStartResponse>(`/api/lectures/${id}/start-qr`, undefined, { signal, timeout: 10000 }),
-  update: (id: string, data: Partial<LectureInput>) => api.put(`/api/lectures/${id}`, data),
-  delete: (id: string) => api.delete(`/api/lectures/${id}`),
+  update: (id: string, data: LectureUpdateInput) => api.put<components['schemas']['LectureUpdatedResponse'], AxiosResponse<components['schemas']['LectureUpdatedResponse']>, LectureUpdateInput>(`/api/lectures/${id}`, data),
+  delete: (id: string) => api.delete<components['schemas']['LectureDeletedResponse']>(`/api/lectures/${id}`),
 };
 
 // Attendance API
