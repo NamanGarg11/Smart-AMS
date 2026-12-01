@@ -467,7 +467,7 @@ export interface paths {
         put?: never;
         /**
          * Mark or recover the signed-in student attendance record
-         * @description Student only. Trusted exact Origin, non-cross-site fetch and cookie-bound CSRF checks run before parsing/authentication. qrData is a string containing a JSON object; unknown body and payload keys are ignored, without trimming or coercing consumed fields. Route validation requires nonempty qrData and validator.js isLength 10–4096: UTF-16 length minus surrogate pairs and variation-selector presentation sequences. parseQRData separately caps JavaScript UTF-16 length at 4096. It requires UUID sessionId, 24-hex lectureId, string token and nonnegative safe-integer timestamp. hmac-v1 also requires teacherId, keyId, nonnegative safe-integer slot and lowercase 64-hex token; legacy uses a UUID token and omitted/falsy or legacy-uuid-v1 protocol. After parsing, lecture existence and eligibility (frozen roster when available, otherwise current class/section) precede own student/lecture natural-key recovery. Existing records return 200 alreadyMarked=true with CURRENT status, including corrected absent, before token signature/liveness validation, even after Stop, expiry or session cleanup. Recovery still needs a parseable payload and eligible lecture; identifiers do not authorize a new mark. A fresh scan verifies the live session and protocol; admission before Stop remains valid under the existing policy. The server may revalidate if acceptance is over 2000ms old; the insert hook rejects stale validation. Unique-index races return the existing own record. Fresh success is present with server acceptance time. The raw own-record response includes IP, user agent and QR evidence, revision and correction actor: it is NOT the privacy-sanitized history/correction projection. Historical evidence may be absent/null. Shared scan quota 30/account/minute. JSON and URL-encoded parsers have 64 KiB limits; malformed JSON is 400, oversize 413. No automatic replay is introduced.
+         * @description Student only. Trusted exact Origin, non-cross-site fetch and cookie-bound CSRF checks run before parsing/authentication. qrData is a string containing a JSON object; unknown body and payload keys are ignored, without trimming or coercing consumed fields. Route validation requires nonempty qrData and validator.js isLength 10–4096: UTF-16 length minus surrogate pairs and variation-selector presentation sequences. parseQRData separately caps JavaScript UTF-16 length at 4096. It requires UUID sessionId, 24-hex lectureId, string token and nonnegative safe-integer timestamp. hmac-v1 also requires teacherId, keyId, nonnegative safe-integer slot and lowercase 64-hex token; legacy uses a UUID token and omitted/falsy or legacy-uuid-v1 protocol. After parsing, lecture existence and eligibility (frozen roster when available, otherwise current class/section) precede own student/lecture natural-key recovery. Existing records return 200 alreadyMarked=true with CURRENT status, including corrected absent, before token signature/liveness validation, even after Stop, expiry or session cleanup. Recovery still needs a parseable payload and eligible lecture; identifiers do not authorize a new mark. A fresh scan verifies the live session and protocol; admission before Stop remains valid under the existing policy. The server may revalidate if acceptance is over 2000ms old; the insert hook rejects stale validation. Unique-index races return the existing own record. Fresh success is present with server acceptance time. The explicit public own-record projection excludes device identifiers, QR evidence, internal validation timing, correction actor and document version. Public correction state and timestamps remain; historical optional/null values and model hydration defaults are preserved. Shared scan quota 30/account/minute. JSON and URL-encoded parsers have 64 KiB limits; malformed JSON is 400, oversize 413. No automatic replay is introduced.
          */
         post: operations["markAttendance"];
         delete?: never;
@@ -1449,7 +1449,7 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** @description Explicit wire schema for the existing raw own Attendance document JSON, not a history DTO or privacy-sanitized projection. Includes own device/QR evidence and correction actor. Optional/null historical evidence and timestamps are preserved; hydration can supply model defaults. Numeric stored evidence/revision follows the existing Number model, without a safe-integer promise. No runtime serializer or model type export is added. */
+        /** @description Explicit public own-attendance projection, independent of MongoDB document JSON. Device identifiers, QR protocol/session/key/slot evidence, internal validation timing, correction actor and document version are excluded. Public status, revision, source and timestamps preserve current corrections and optional/null historical values, including model hydration defaults. ObjectIds are strings and dates are ISO JSON timestamps. */
         AttendanceMarkRecord: {
             _id: components["schemas"]["QRObjectId"];
             studentId: components["schemas"]["QRObjectId"];
@@ -1465,24 +1465,13 @@ export interface components {
             status?: "present" | "absent" | "late" | null;
             markedAt?: string | null;
             acceptedAt?: string | null;
-            writePreparedAt?: string | null;
-            validationDelayMs?: number | null;
             /** @enum {string|null} */
             source?: "QR_SCAN" | "TEACHER_OVERRIDE" | null;
             revision?: number | null;
             lastCorrectedAt?: string | null;
-            lastCorrectedBy?: components["schemas"]["QRObjectId"] | null;
-            /** @enum {string|null} */
-            qrProtocol?: "legacy-uuid-v1" | "hmac-v1" | null;
-            qrKeyId?: string | null;
-            qrSlot?: number | null;
             markedBy?: string | null;
-            ipAddress?: string | null;
-            userAgent?: string | null;
-            qrSessionId?: string | null;
             createdAt?: string | null;
             updatedAt?: string | null;
-            __v?: number | null;
         };
         AttendanceMarkLecture: {
             lectureName: string;

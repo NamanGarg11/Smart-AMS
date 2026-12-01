@@ -6,6 +6,12 @@ import { Attendance, Lecture, QRSession, User } from '../src/models/index.js';
 import { fixtures } from './helpers/fixture.js';
 import { operationResponses } from '../scripts/planner-contract.js';
 
+const privateMarkFields = ['ipAddress', 'userAgent', 'qrProtocol', 'qrSessionId', 'qrKeyId', 'qrSlot',
+  'writePreparedAt', 'validationDelayMs', 'lastCorrectedBy', '__v'];
+const assertPublicMark = row => {
+  for (const key of [...privateMarkFields, 'syntheticUnexpected']) assert.equal(key in row, false, `${key} must stay private`);
+};
+
 describe('student marking and retired QR wire contracts against real HTTP', { concurrency: false }, () => {
   const f = fixtures({ overrides: true, failpoints: true });
   const request = async (operation, { user = f.student, body, raw, headers = {}, id = 'not-a-uuid', privacy = true } = {}) => {
@@ -17,6 +23,7 @@ describe('student marking and retired QR wire contracts against real HTTP', { co
       ...(raw !== undefined ? { body: raw } : body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
     const value = await response.json();
+    if (operation === 'markAttendance' && response.status === 200) assertPublicMark(value.data.attendance);
     const validate = operationResponses[operation]?.[response.status];
     assert.ok(validate, `${operation}: undocumented HTTP ${response.status}`);
     assert.equal(validate(value), true, JSON.stringify(validate.errors));
@@ -32,17 +39,23 @@ describe('student marking and retired QR wire contracts against real HTTP', { co
   };
   const mark = (qrData, options = {}) => request('markAttendance', { body: { qrData }, ...options });
 
-  test('fresh signed scan success is documented against the actual own record', async () => {
+  test('fresh signed scan projects public fields and retains private evidence in storage', async () => {
     const started = await start();
     const result = await mark(started.qrData);
     assert.equal(result.response.status, 200); assert.equal(result.body.alreadyMarked, false);
     const row = result.body.data.attendance;
     assert.equal(row.studentId, f.student.id); assert.equal(row.status, 'present');
-    assert.equal(row.source, 'QR_SCAN'); assert.equal(row.qrProtocol, 'hmac-v1');
-    assert.equal(row.qrSessionId, started.sessionId); assert.equal(row.qrKeyId, 'fixture_a');
-    assert.equal(row.revision, 0); assert.equal(row.__v, 0); assert.equal(row.markedAt, row.acceptedAt);
-    assert.equal(row.ipAddress, '127.0.0.1'); assert.ok(row.userAgent); assert.ok(row.writePreparedAt);
-    assert.equal(row.validationDelayMs >= 0 && row.validationDelayMs <= 2000, true);
+    assert.equal(row.source, 'QR_SCAN'); assert.equal(row.revision, 0); assert.equal(row.markedAt, row.acceptedAt);
+    assert.equal(row.studentName, 'Student'); assert.equal(row.studentEmployeeId, 'S001');
+    assert.equal(row.lectureId, started.lecture.id); assert.equal(row.lectureName, 'Physics');
+    assert.equal(row.class, 'BSc'); assert.equal(row.section, 'A');
+    assert.equal(row.teacherId, f.teacher.id); assert.equal(row.teacherName, 'Teacher');
+    assert.equal(row.markedBy, 'QR_SCAN'); assert.ok(row.createdAt); assert.ok(row.updatedAt);
+    const stored = await Attendance.findById(row._id);
+    assert.equal(stored.qrProtocol, 'hmac-v1'); assert.equal(stored.qrSessionId, started.sessionId);
+    assert.equal(stored.qrKeyId, 'fixture_a'); assert.equal(stored.qrSlot, JSON.parse(started.qrData).slot);
+    assert.equal(stored.__v, 0); assert.equal(stored.ipAddress, '127.0.0.1'); assert.ok(stored.userAgent);
+    assert.ok(stored.writePreparedAt); assert.equal(stored.validationDelayMs >= 0 && stored.validationDelayMs <= 2000, true);
     assert.deepEqual(result.body.data.lecture, { lectureName: 'Physics', subject: 'Physics', teacherName: 'Teacher', date: '2026-11-28T00:00:00.000Z', startTime: '09:00' });
     for (const select of [b => b, b => b.data, b => b.data.attendance, b => b.data.lecture]) {
       const changed = structuredClone(result.body); select(changed).unexpected = true;
@@ -59,13 +72,20 @@ describe('student marking and retired QR wire contracts against real HTTP', { co
     assert.equal((await f.request(`/api/qr/stop/${started.sessionId}`, { method: 'POST' })).status, 200);
     await QRSession.deleteOne({ sessionId: started.sessionId });
     const parseableButInvalid = JSON.stringify({ ...JSON.parse(started.qrData), token: '0'.repeat(64), timestamp: 0, slot: 0, sessionId: randomUUID() });
+    const before = await Attendance.collection.findOne({ _id: new mongoose.Types.ObjectId(first.body.data.attendance._id) });
+    await Attendance.collection.updateOne({ _id: before._id }, { $set: { syntheticUnexpected: 'private synthetic evidence' } });
+    before.syntheticUnexpected = 'private synthetic evidence';
+    assert.equal((await Attendance.findById(before._id)).toJSON().syntheticUnexpected, 'private synthetic evidence',
+      'native fields survive hydration and would leak through document JSON');
     const replay = await mark(parseableButInvalid); const row = replay.body.data.attendance;
     assert.equal(replay.response.status, 200); assert.equal(replay.body.alreadyMarked, true);
     assert.equal(row._id, first.body.data.attendance._id); assert.equal(row.status, 'absent');
     assert.equal(row.revision, 1); assert.equal(row.markedBy, 'TEACHER_OVERRIDE');
-    assert.equal(row.lastCorrectedBy, f.teacher.id); assert.ok(row.lastCorrectedAt);
-    assert.equal(row.source, 'QR_SCAN'); assert.equal(row.qrSessionId, started.sessionId);
-    assert.equal(row.ipAddress, first.body.data.attendance.ipAddress);
+    assert.ok(row.lastCorrectedAt); assert.equal(row.source, 'QR_SCAN');
+    assert.equal(row.acceptedAt, first.body.data.attendance.acceptedAt);
+    assert.equal(row.createdAt, first.body.data.attendance.createdAt);
+    assert.equal(before.lastCorrectedBy.toString(), f.teacher.id);
+    assert.deepEqual(await Attendance.collection.findOne({ _id: before._id }), before);
     assert.equal(await Attendance.countDocuments(), 1);
     assert.equal((await mark(parseableButInvalid, { user: f.otherStudent })).response.status, 400);
     const malformedReplay = await mark(JSON.stringify({ ...JSON.parse(parseableButInvalid), token: 'not-hex' }));
@@ -75,7 +95,7 @@ describe('student marking and retired QR wire contracts against real HTTP', { co
     assert.equal((await mark(parseableButInvalid)).response.status, 404);
   });
 
-  test('manual-only rows and historical absent/null evidence retain their actual raw JSON on recovery', async () => {
+  test('manual and historical recovery preserves public omission, nulls and hydration defaults', async () => {
     const started = await start();
     const corrected = await f.clients.get(f.teacher.id).request(`/api/attendance/lecture/${started.lecture.id}/student/${f.student.id}/override`, {
       method: 'PUT', body: { status: 'late', reason: 'Synthetic manual attendance', expectedRevision: null },
@@ -84,29 +104,50 @@ describe('student marking and retired QR wire contracts against real HTTP', { co
     let row = (await mark(started.qrData)).body.data.attendance;
     assert.equal(row.source, 'TEACHER_OVERRIDE'); assert.equal('qrSessionId' in row, false);
     assert.equal('qrProtocol' in row, false); assert.equal('acceptedAt' in row, false);
-    assert.equal(row.ipAddress, null); assert.equal(row.userAgent, null);
+    assert.equal(row.status, 'late'); assert.equal(row.revision, 1);
+    assert.equal(row.markedBy, 'TEACHER_OVERRIDE');
     const historical = ['source','acceptedAt','writePreparedAt','validationDelayMs','qrProtocol','qrKeyId','qrSlot','qrSessionId','lastCorrectedAt','lastCorrectedBy','createdAt','updatedAt','__v'];
     await Attendance.collection.updateOne({ _id: new mongoose.Types.ObjectId(row._id) }, { $unset: Object.fromEntries(historical.map(key => [key, ''])) });
     row = (await mark(started.qrData)).body.data.attendance;
     for (const key of historical) assert.equal(key in row, false, key);
     await Attendance.collection.updateOne({ _id: new mongoose.Types.ObjectId(row._id) }, { $set: Object.fromEntries([...historical, 'status','markedAt','markedBy','revision','ipAddress','userAgent'].map(key => [key,null])) });
     row = (await mark(started.qrData)).body.data.attendance;
-    for (const key of [...historical, 'status','markedAt','markedBy','revision','ipAddress','userAgent']) assert.equal(row[key], null, key);
+    for (const key of ['source','acceptedAt','lastCorrectedAt','createdAt','updatedAt','status','markedAt','markedBy','revision']) assert.equal(row[key], null, key);
+    await Attendance.collection.updateOne({ _id: new mongoose.Types.ObjectId(row._id) }, { $unset: { status: '', markedBy: '', revision: '', markedAt: '' } });
+    row = (await mark(started.qrData)).body.data.attendance;
+    assert.equal(row.status, 'present'); assert.equal(row.markedBy, 'QR_SCAN'); assert.equal(row.revision, 0);
+    assert.equal(Number.isNaN(Date.parse(row.markedAt)), false);
   });
 
-  test('legacy UUID scans remain accepted and concurrent retries retain one own natural-key record', async () => {
+  test('legacy concurrent inserts and E11000 winners share the public projection', { timeout: 15000 }, async t => {
     const lecture = await f.lecture(); const sessionId = randomUUID(), token = randomUUID(), now = Date.now();
     const qrData = JSON.stringify({ sessionId, lectureId: lecture.id, token, timestamp: now });
     await QRSession.create({ sessionId, lectureId: lecture._id, protocol: 'legacy-uuid-v1', qrData, currentToken: token,
       startTime: new Date(now), endTime: new Date(now + 60000), tokenGeneratedAt: new Date(now) });
-    const results = await Promise.all(Array.from({ length: 4 }, () => mark(qrData)));
-    assert.equal(results.filter(result => result.body.alreadyMarked === false).length, 1);
-    assert.equal(results.filter(result => result.body.alreadyMarked === true).length, 3);
-    assert.equal(new Set(results.map(result => result.body.data.attendance._id)).size, 1);
-    assert.equal(results[0].body.data.attendance.qrProtocol, 'legacy-uuid-v1');
-    assert.equal('qrKeyId' in results[0].body.data.attendance, false);
-    assert.equal('qrSlot' in results[0].body.data.attendance, false);
-    assert.equal(await Attendance.countDocuments(), 1);
+    const original = Attendance.findOne; let reads = 0, release;
+    const gate = new Promise(resolve => { release = resolve; });
+    t.mock.method(Attendance, 'findOne', async function(...args) {
+      const row = await original.apply(this, args);
+      if (++reads <= 4) { if (reads === 4) release(); await gate; }
+      return row;
+    });
+    t.signal.addEventListener('abort', release, { once: true });
+    const requests = Array.from({ length: 4 }, () => mark(qrData));
+    try {
+      const results = await Promise.all(requests);
+      assert.equal(reads, 7, 'four initial misses and three actual E11000 winner reads');
+      assert.equal(results.filter(result => result.body.alreadyMarked === false).length, 1);
+      assert.equal(results.filter(result => result.body.alreadyMarked === true).length, 3);
+      assert.equal(new Set(results.map(result => result.body.data.attendance._id)).size, 1);
+      assert.equal((await Attendance.collection.findOne()).qrProtocol, 'legacy-uuid-v1');
+      assert.equal('qrKeyId' in results[0].body.data.attendance, false);
+      assert.equal('qrSlot' in results[0].body.data.attendance, false);
+      assert.equal(await Attendance.countDocuments(), 1);
+    } finally {
+      release();
+      await Promise.allSettled(requests);
+      t.signal.removeEventListener('abort', release);
+    }
   });
 
   test('body and QR validation reject malformed consumed values while unknown fields and URL-encoded input are accepted', async () => {

@@ -2,6 +2,8 @@
 
 Date: 2026-12-01. Bounded ADR-003/Phase 8 slice from `c278753`. Full Phase 8 remains partial. Synthetic accounts and owned MongoDB 8.2.6 memory replica sets only; no real student data, deployment or publication.
 
+The raw-response observations below describe that historical contract-only slice. The subsequent [typed mark projection](MARK-PROJECTION.md) removes private fields from the mark wire response; it retains stored evidence and public correction state.
+
 ## Scope and retained behavior
 
 | Method | Path | Operation ID |

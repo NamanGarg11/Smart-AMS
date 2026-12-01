@@ -7,9 +7,10 @@ operations (`csrf`, registration, login, profile, logout, logout-all, session li
 and session revoke), teacher QR start, refresh, status and Stop, plus six lecture
 create/list/detail/update/delete operations and four attendance report GET operations
 (student history, teacher-scoped student history, owner roster and teacher aggregate), plus owner correction and audit operations, student marking and retired student QR retrieval
-(**27 operations over 24 paths**). Marking has a distinct explicit wire schema for its existing
-raw own-record JSON, including device/QR evidence and correction metadata; that coupling
-remains a limitation. MongoDB model types are not exported as transport types.
+(**27 operations over 24 paths**). Marking has a distinct explicit public projection excluding device/QR evidence, internal
+validation timing, correction actor and document version. A native typed serializer derives its
+output from the generated schema; public correction state and historical timestamps remain
+([verification](../../docs/verification/MARK-PROJECTION.md)). MongoDB model types are not exported as transport types.
 
 From the repository root:
 
@@ -34,7 +35,7 @@ checks use synthetic MongoDB fixtures; [auth verification](../../docs/verificati
 [report verification](../../docs/verification/REPORT-CONTRACTS.md) and
 [correction/audit verification](../../docs/verification/CORRECTION-CONTRACTS.md) record scope
 and limitations. [Marking/retired QR verification](../../docs/verification/MARK-CONTRACTS.md)
-records the current bounded slice. Independent API 324/324, web 14/14, contract/type/strict-lint checks, a fresh production build, production Chromium 84/84, zero-vulnerability audits and frozen-source/resource cleanup passed; both reviews are clear. Hosted CI and full Phase 8 remain open.
+records the historical contract-only slice. Independent API 324/324, web 14/14, contract/type/strict-lint checks, a fresh production build, production Chromium 84/84, zero-vulnerability audits and frozen-source/resource cleanup passed; both reviews are clear. Hosted CI and full Phase 8 remain open.
 
 Consumers use type-only relative imports of `components`/`operations`; Node strips
 them and Next compiles them away. This folder has no runtime code, package install,

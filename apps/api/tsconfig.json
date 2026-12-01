@@ -9,5 +9,6 @@
     "verbatimModuleSyntax": true,
     "types": []
   },
-  "include": ["src/utils/attendancePlanner.ts", "tests/types/attendancePlanner.contract.ts"]
+  "include": ["src/utils/attendancePlanner.ts", "tests/types/attendancePlanner.contract.ts",
+    "src/utils/attendanceMark.ts", "tests/types/attendanceMark.contract.ts"]
 }

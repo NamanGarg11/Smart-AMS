@@ -30,19 +30,21 @@ test('mark input permits ignored fields and documents validator presentation cou
   assert.match(property.description, /separately caps 4096 UTF-16/);
 });
 
-test('mark success is a distinct closed own-record wire schema with current corrected status and private evidence', () => {
+test('mark success is a closed public projection preserving current corrected status', () => {
   const schema = contract.components.schemas.AttendanceMarkRecord;
   assert.equal(schema.additionalProperties, false);
   assert.equal(schema.properties.lectureId.$ref, '#/components/schemas/QRObjectId');
-  for (const key of ['ipAddress','userAgent','qrSessionId','qrProtocol','qrKeyId','qrSlot','acceptedAt','writePreparedAt','validationDelayMs','revision','lastCorrectedAt','lastCorrectedBy','__v']) {
+  for (const key of ['acceptedAt','revision','lastCorrectedAt','createdAt','updatedAt']) {
     assert.ok(schema.properties[key], key); assert.equal(schema.required.includes(key), false, key);
   }
-  const raw = { _id: '1'.repeat(24), studentId: '2'.repeat(24), lectureId: '3'.repeat(24), teacherId: '4'.repeat(24),
+  const row = { _id: '1'.repeat(24), studentId: '2'.repeat(24), lectureId: '3'.repeat(24), teacherId: '4'.repeat(24),
     studentName: 'Synthetic student', studentEmployeeId: 'S001', lectureName: 'Physics', class: 'BSc', section: 'A', teacherName: 'Teacher',
-    status: 'absent', revision: 1, ipAddress: '192.0.2.1', userAgent: 'synthetic-agent', lastCorrectedBy: '4'.repeat(24), qrSessionId: null };
+    status: 'absent', revision: 1, lastCorrectedAt: null };
   const response = { success: true, alreadyMarked: true, message: 'Attendance already recorded for this lecture',
-    data: { attendance: raw, lecture: { lectureName: 'Physics', subject: 'Physics', teacherName: 'Teacher', date: '2026-11-28T00:00:00.000Z', startTime: '09:00' } } };
+    data: { attendance: row, lecture: { lectureName: 'Physics', subject: 'Physics', teacherName: 'Teacher', date: '2026-11-28T00:00:00.000Z', startTime: '09:00' } } };
   assert.equal(operationResponses.markAttendance[200](response), true);
-  assert.equal(operationResponses.markAttendance[200]({ ...response, data: { ...response.data, attendance: { ...raw, actorReason: 'not on record' } } }), false);
-  assert.equal(operationResponses.markAttendance[200]({ ...response, data: { ...response.data, attendance: { ...raw, status: 'excused' } } }), false);
+  for (const key of ['ipAddress','userAgent','qrProtocol','qrSessionId','qrKeyId','qrSlot','writePreparedAt','validationDelayMs','lastCorrectedBy','__v','syntheticUnexpected']) {
+    assert.equal(operationResponses.markAttendance[200]({ ...response, data: { ...response.data, attendance: { ...row, [key]: null } } }), false, key);
+  }
+  assert.equal(operationResponses.markAttendance[200]({ ...response, data: { ...response.data, attendance: { ...row, status: 'excused' } } }), false);
 });

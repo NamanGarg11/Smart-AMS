@@ -5,6 +5,7 @@ import { isEligibleStudent } from '../utils/sessionLifecycle.js';
 import SessionEvidence from '../models/SessionEvidence.js';
 import { studentReport, teacherReport, boundaryReview } from '../utils/reportQueries.js';
 import { planAttendance } from '../utils/attendancePlanner.ts';
+import { serializeAttendanceMark } from '../utils/attendanceMark.ts';
 
 // @desc    Mark attendance by scanning QR code
 // @route   POST /api/attendance/mark
@@ -38,7 +39,7 @@ export const markAttendance = async (req, res) => {
       message: alreadyMarked ? 'Attendance already recorded for this lecture' :
         `Attendance marked successfully! Marked by ${lecture.teacherName}`,
       data: {
-        attendance,
+        attendance: serializeAttendanceMark(attendance),
         lecture: { lectureName: lecture.lectureName, subject: lecture.subject,
           teacherName: lecture.teacherName, date: lecture.date, startTime: lecture.startTime }
       }
