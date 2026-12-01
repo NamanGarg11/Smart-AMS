@@ -6,8 +6,10 @@ with the API's exact development dependency `openapi-typescript`. It currently c
 operations (`csrf`, registration, login, profile, logout, logout-all, session list
 and session revoke), teacher QR start, refresh, status and Stop, plus six lecture
 create/list/detail/update/delete operations and four attendance report GET operations
-(student history, teacher-scoped student history, owner roster and teacher aggregate), plus owner correction and audit operations.
-Attendance marking and retired QR retrieval remain outside this partial contract. MongoDB documents are not transport types.
+(student history, teacher-scoped student history, owner roster and teacher aggregate), plus owner correction and audit operations, student marking and retired student QR retrieval
+(**27 operations over 24 paths**). Marking has a distinct explicit wire schema for its existing
+raw own-record JSON, including device/QR evidence and correction metadata; that coupling
+remains a limitation. MongoDB model types are not exported as transport types.
 
 From the repository root:
 
@@ -17,7 +19,7 @@ npm run contract:check
 ```
 
 Edit the OpenAPI source, regenerate and commit both files together. Never hand-edit
-the declaration file or add competing planner/auth/session/teacher-QR/lecture/report/correction/audit DTOs. `contract:check` compiles the
+the declaration file or add competing planner/auth/session/teacher-QR/lecture/report/correction/audit/marking DTOs. `contract:check` compiles the
 canonical JSON Schemas and every operation/request/response reference with
 development-only Ajv, then uses the generator's native
 `--check` to reject drift without rewriting the artifact. Backend CI runs it after
@@ -31,7 +33,8 @@ checks use synthetic MongoDB fixtures; [auth verification](../../docs/verificati
 [lecture verification](../../docs/verification/LECTURE-CONTRACTS.md) and
 [report verification](../../docs/verification/REPORT-CONTRACTS.md) and
 [correction/audit verification](../../docs/verification/CORRECTION-CONTRACTS.md) record scope
-and limitations.
+and limitations. [Marking/retired QR verification](../../docs/verification/MARK-CONTRACTS.md)
+records the current bounded slice. Independent API 324/324, web 14/14, contract/type/strict-lint checks, a fresh production build, production Chromium 84/84, zero-vulnerability audits and frozen-source/resource cleanup passed; both reviews are clear. Hosted CI and full Phase 8 remain open.
 
 Consumers use type-only relative imports of `components`/`operations`; Node strips
 them and Next compiles them away. This folder has no runtime code, package install,

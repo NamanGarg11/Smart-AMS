@@ -456,6 +456,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/attendance/mark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark or recover the signed-in student attendance record
+         * @description Student only. Trusted exact Origin, non-cross-site fetch and cookie-bound CSRF checks run before parsing/authentication. qrData is a string containing a JSON object; unknown body and payload keys are ignored, without trimming or coercing consumed fields. Route validation requires nonempty qrData and validator.js isLength 10–4096: UTF-16 length minus surrogate pairs and variation-selector presentation sequences. parseQRData separately caps JavaScript UTF-16 length at 4096. It requires UUID sessionId, 24-hex lectureId, string token and nonnegative safe-integer timestamp. hmac-v1 also requires teacherId, keyId, nonnegative safe-integer slot and lowercase 64-hex token; legacy uses a UUID token and omitted/falsy or legacy-uuid-v1 protocol. After parsing, lecture existence and eligibility (frozen roster when available, otherwise current class/section) precede own student/lecture natural-key recovery. Existing records return 200 alreadyMarked=true with CURRENT status, including corrected absent, before token signature/liveness validation, even after Stop, expiry or session cleanup. Recovery still needs a parseable payload and eligible lecture; identifiers do not authorize a new mark. A fresh scan verifies the live session and protocol; admission before Stop remains valid under the existing policy. The server may revalidate if acceptance is over 2000ms old; the insert hook rejects stale validation. Unique-index races return the existing own record. Fresh success is present with server acceptance time. The raw own-record response includes IP, user agent and QR evidence, revision and correction actor: it is NOT the privacy-sanitized history/correction projection. Historical evidence may be absent/null. Shared scan quota 30/account/minute. JSON and URL-encoded parsers have 64 KiB limits; malformed JSON is 400, oversize 413. No automatic replay is introduced.
+         */
+        post: operations["markAttendance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/attendance/qr/{sessionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retired student QR token retrieval
+         * @deprecated
+         * @description Retired by approved student-token policy. Any nonempty sessionId path segment reaches the student-only handler: no UUID validation, session lookup or mutation. Authenticated students receive 403, including own/foreign/guessed/expired sessions; no token is disclosed. Wrong role returns 403 and missing authentication 401. Safe GET requires no Origin or CSRF; supplied disallowed Origin is rejected by CORS before privacy headers. Unknown queries are ignored. Shared read quota 180/account/minute. Global JSON/URL-encoded parsing still applies to supplied bodies: malformed JSON 400 and 64 KiB oversize 413. No success response and no web wrapper are provided.
+         */
+        get: operations["getRetiredStudentQR"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1401,6 +1442,93 @@ export interface components {
             success: false;
             /** @enum {string} */
             message: "Access denied" | "Only teachers can create lectures" | "Access denied. students are not allowed to access this resource." | "Access denied. teachers are not allowed to access this resource.";
+        };
+        AttendanceMarkInput: {
+            /** @description Raw JSON QR payload; not trimmed. isString rejects nonstrings. validator.js isLength requires 10–4096 after subtracting surrogate pairs and variation-selector presentation sequences from UTF-16 length; parseQRData separately caps 4096 UTF-16 code units. These are authoritative server checks, not JSON Schema code-point minLength/maxLength. Unknown body/payload fields are ignored. */
+            qrData: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description Explicit wire schema for the existing raw own Attendance document JSON, not a history DTO or privacy-sanitized projection. Includes own device/QR evidence and correction actor. Optional/null historical evidence and timestamps are preserved; hydration can supply model defaults. Numeric stored evidence/revision follows the existing Number model, without a safe-integer promise. No runtime serializer or model type export is added. */
+        AttendanceMarkRecord: {
+            _id: components["schemas"]["QRObjectId"];
+            studentId: components["schemas"]["QRObjectId"];
+            lectureId: components["schemas"]["QRObjectId"];
+            teacherId: components["schemas"]["QRObjectId"];
+            studentName: string;
+            studentEmployeeId: string;
+            lectureName: string;
+            class: string;
+            section: string;
+            teacherName: string;
+            /** @enum {string|null} */
+            status?: "present" | "absent" | "late" | null;
+            markedAt?: string | null;
+            acceptedAt?: string | null;
+            writePreparedAt?: string | null;
+            validationDelayMs?: number | null;
+            /** @enum {string|null} */
+            source?: "QR_SCAN" | "TEACHER_OVERRIDE" | null;
+            revision?: number | null;
+            lastCorrectedAt?: string | null;
+            lastCorrectedBy?: components["schemas"]["QRObjectId"] | null;
+            /** @enum {string|null} */
+            qrProtocol?: "legacy-uuid-v1" | "hmac-v1" | null;
+            qrKeyId?: string | null;
+            qrSlot?: number | null;
+            markedBy?: string | null;
+            ipAddress?: string | null;
+            userAgent?: string | null;
+            qrSessionId?: string | null;
+            createdAt?: string | null;
+            updatedAt?: string | null;
+            __v?: number | null;
+        };
+        AttendanceMarkLecture: {
+            lectureName: string;
+            subject: string;
+            teacherName: string;
+            date: string;
+            startTime: string;
+        };
+        AttendanceMarkResponse: {
+            /** @constant */
+            success: true;
+            alreadyMarked: boolean;
+            message: string;
+            data: {
+                attendance: components["schemas"]["AttendanceMarkRecord"];
+                lecture: components["schemas"]["AttendanceMarkLecture"];
+            };
+        };
+        AttendanceMarkBadRequest: {
+            /** @constant */
+            success: false;
+            /** @enum {string} */
+            message: "Invalid JSON body" | "Invalid QR code format" | "Invalid or expired QR code" | "QR code is invalid or expired; scan the latest code" | "QR validation expired; scan the latest code";
+        } | {
+            /** @constant */
+            success: false;
+            /** @constant */
+            message: "Validation failed";
+            errors: {
+                /** @constant */
+                field: "qrData";
+                /** @enum {string} */
+                message: "QR data must be a string" | "QR data is required" | "Invalid QR data format";
+            }[];
+        };
+        AttendanceMarkForbidden: {
+            /** @constant */
+            success: false;
+            /** @enum {string} */
+            message: "Only students can mark attendance" | "Access denied. teachers are not allowed to access this resource." | "You are not enrolled in this class/section";
+        };
+        RetiredStudentQRForbidden: {
+            /** @constant */
+            success: false;
+            /** @enum {string} */
+            message: "Students cannot retrieve live QR tokens" | "Access denied. teachers are not allowed to access this resource.";
         };
     };
     responses: {
@@ -3390,6 +3518,170 @@ export interface operations {
                     } | components["schemas"]["UnexpectedServerError"];
                 };
             };
+            503: components["responses"]["LectureUnavailableResponse"];
+            504: components["responses"]["RequestTimeoutResponse"];
+        };
+    };
+    markAttendance: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact configured trusted origin; Sec-Fetch-Site=cross-site is rejected. */
+                Origin: string;
+                /** @description Cookie-bound token checked before body parsing/authentication. */
+                "X-CSRF-Token": components["schemas"]["CsrfToken"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceMarkInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["AttendanceMarkInput"];
+            };
+        };
+        responses: {
+            /** @description Fresh own attendance or recovery of the current own record */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMarkResponse"];
+                };
+            };
+            /** @description Body validation, QR parsing/liveness/signature/stale validation, or malformed JSON */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceMarkBadRequest"];
+                };
+            };
+            401: components["responses"]["UnauthenticatedResponse"];
+            /** @description Wrong role or eligibility; CSRF precedes parsing/authentication; early CORS omits privacy headers */
+            403: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    "X-Robots-Tag"?: "noindex, nofollow";
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorsForbidden"] | components["schemas"]["CsrfForbidden"] | components["schemas"]["AttendanceMarkForbidden"];
+                };
+            };
+            /** @description Parsed lecture does not exist */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QRLectureNotFound"];
+                };
+            };
+            413: components["responses"]["PayloadTooLargeResponse"];
+            /** @description Per-account fixed minute quota scan=30; positive Retry-After seconds. */
+            429: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Retry-After": components["headers"]["RetryAfter"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimited"];
+                };
+            };
+            /** @description Mark controller fallback has no body requestId; unexpected global failure includes it */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        /** @enum {string} */
+                        message: "Error marking attendance";
+                    } | components["schemas"]["UnexpectedServerError"];
+                };
+            };
+            503: components["responses"]["LectureUnavailableResponse"];
+            504: components["responses"]["RequestTimeoutResponse"];
+        };
+    };
+    getRetiredStudentQR: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Any nonempty route segment; deliberately no UUID pattern or session validation. */
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Malformed supplied JSON body */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        /** @enum {string} */
+                        message: "Invalid JSON body";
+                    };
+                };
+            };
+            401: components["responses"]["UnauthenticatedResponse"];
+            /** @description Student token retrieval is retired; wrong role and early CORS also deny access */
+            403: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    "X-Robots-Tag"?: "noindex, nofollow";
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorsForbidden"] | components["schemas"]["RetiredStudentQRForbidden"];
+                };
+            };
+            413: components["responses"]["PayloadTooLargeResponse"];
+            /** @description Per-account fixed minute quota read=180; positive Retry-After seconds. */
+            429: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Retry-After": components["headers"]["RetryAfter"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimited"];
+                };
+            };
+            500: components["responses"]["UnexpectedServerErrorResponse"];
             503: components["responses"]["LectureUnavailableResponse"];
             504: components["responses"]["RequestTimeoutResponse"];
         };

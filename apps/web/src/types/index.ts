@@ -10,6 +10,8 @@ export type StudentLectureQuery = operations['getStudentLectures']['parameters']
 export type LectureUpdateInput = components['schemas']['LectureUpdateInput'];
 
 export type AttendanceRecord = components['schemas']['AttendanceHistoryRow'];
+export type AttendanceMarkInput = components['schemas']['AttendanceMarkInput'];
+export type AttendanceMarkRecord = components['schemas']['AttendanceMarkRecord'];
 export type StudentAttendancePage = components['schemas']['StudentAttendancePage'];
 export type LectureAttendancePage = components['schemas']['LectureAttendancePage'];
 export type LectureRosterRow = components['schemas']['LectureRosterRow'];

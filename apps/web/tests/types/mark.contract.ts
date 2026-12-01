@@ -1,0 +1,18 @@
+import type { components, operations } from '../../../../packages/contracts/src/api';
+import type { attendanceApi } from '../../src/lib/api';
+import type { AttendanceMarkInput, AttendanceMarkRecord } from '../../src/types';
+type Assert<T extends true> = T;
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
+export type InputIsCanonical = Assert<Equal<AttendanceMarkInput, operations['markAttendance']['requestBody']['content']['application/json']>>;
+export type EncodedInputIsCanonical = Assert<Equal<AttendanceMarkInput, operations['markAttendance']['requestBody']['content']['application/x-www-form-urlencoded']>>;
+export type ExistingStringArgumentIsCanonical = Assert<Equal<Parameters<typeof attendanceApi.mark>[0], AttendanceMarkInput['qrData']>>;
+export type CancellationIsPreserved = Assert<Equal<Parameters<typeof attendanceApi.mark>[1], AbortSignal | undefined>>;
+export type ResultIsCanonical = Assert<Equal<Awaited<ReturnType<typeof attendanceApi.mark>>['data'], operations['markAttendance']['responses'][200]['content']['application/json']>>;
+export type RecordIsCanonical = Assert<Equal<AttendanceMarkRecord, components['schemas']['AttendanceMarkRecord']>>;
+export type OwnDeviceEvidenceIsPreserved = Assert<Equal<AttendanceMarkRecord['ipAddress' | 'userAgent' | 'qrSessionId' | 'qrKeyId'], string | null | undefined>>;
+export type CorrectionActorIsPreserved = Assert<Equal<AttendanceMarkRecord['lastCorrectedBy'], string | null | undefined>>;
+export type CurrentCorrectedStatusIsPreserved = Assert<Equal<AttendanceMarkRecord['status'], 'present' | 'absent' | 'late' | null | undefined>>;
+export type RawLectureIsAnId = Assert<Equal<AttendanceMarkRecord['lectureId'], string>>;
+export type HasOwnRawEvidence = Assert<'ipAddress' | 'userAgent' | 'qrSessionId' | '__v' extends keyof AttendanceMarkRecord ? true : false>;
+export type RetiredSegmentHasNoUuidBrand = Assert<Equal<operations['getRetiredStudentQR']['parameters']['path']['sessionId'], string>>;
+export type RetiredHasNo200 = Assert<200 extends keyof operations['getRetiredStudentQR']['responses'] ? false : true>;
