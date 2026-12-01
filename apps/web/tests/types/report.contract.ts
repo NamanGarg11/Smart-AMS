@@ -1,0 +1,25 @@
+import type { components, operations } from '../../../../packages/contracts/src/api';
+import type { attendanceApi } from '../../src/lib/api';
+import type { AttendanceRecord, LectureRosterRow, StudentAttendanceQuery, AttendanceReportQuery } from '../../src/types';
+import type { EditableAttendance } from '../../src/components/teacher/AttendanceChanges';
+
+type Assert<T extends true> = T;
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
+export type HistoryRowIsCanonical = Assert<Equal<AttendanceRecord, components['schemas']['AttendanceHistoryRow']>>;
+export type HistoryResponseIsCanonical = Assert<Equal<Awaited<ReturnType<typeof attendanceApi.getStudentHistory>>['data'], operations['getStudentAttendance']['responses'][200]['content']['application/json']>>;
+export type RosterResponseIsCanonical = Assert<Equal<Awaited<ReturnType<typeof attendanceApi.getLectureAttendance>>['data'], operations['getLectureAttendance']['responses'][200]['content']['application/json']>>;
+export type ReportResponseIsCanonical = Assert<Equal<Awaited<ReturnType<typeof attendanceApi.getReport>>['data'], operations['getAttendanceReport']['responses'][200]['content']['application/json']>>;
+export type HistoryQueryIsCanonical = Assert<Equal<Parameters<typeof attendanceApi.getStudentHistory>[0], StudentAttendanceQuery>>;
+export type ReportQueryIsCanonical = Assert<Equal<Parameters<typeof attendanceApi.getReport>[0], AttendanceReportQuery>>;
+export type NumericPagesAccepted = Assert<{ page: number; limit: number } extends NonNullable<StudentAttendanceQuery> ? true : false>;
+export type HistoryLectureIsPolymorphic = Assert<Equal<AttendanceRecord['lectureId'], string | components['schemas']['AttendanceHistoryLecture']>>;
+export type HistoryStatusIsHistorical = Assert<Equal<AttendanceRecord['status'], 'present' | 'absent' | 'late' | null | undefined>>;
+export type HistoryMarkIsHistorical = Assert<Equal<AttendanceRecord['markedAt'], string | null | undefined>>;
+export type HistoryCorrectionIsHistorical = Assert<Equal<AttendanceRecord['lastCorrectedAt'], string | null | undefined>>;
+export type LegacyRosterIdentityMayOmitName = Assert<{ id: string } extends LectureRosterRow['student'] ? true : false>;
+export type LegacyRosterNameMayBeNull = Assert<Equal<LectureRosterRow['student']['name'], string | null | undefined>>;
+export type EditableRowIsCanonicalProjection = Assert<Equal<EditableAttendance, Pick<LectureRosterRow, 'student' | 'status' | 'revision'>>>;
+export type UnknownRosterDenominatorIsNullable = Assert<Equal<components['schemas']['LectureAttendancePage']['statistics']['totalStudents'], number | null>>;
+export type UnknownReportDenominatorIsNullable = Assert<Equal<components['schemas']['TeacherAttendanceRow']['attendance']['total'], number | null>>;
+export type HistoryHidesPrivateFields = Assert<Extract<keyof AttendanceRecord, 'ipAddress' | 'userAgent' | 'qrSessionId' | 'qrKeyId' | 'acceptedAt' | 'revision' | 'lastCorrectedBy'> extends never ? true : false>;
+export type RosterHidesPrivateFields = Assert<Extract<keyof LectureRosterRow, 'ipAddress' | 'qrSessionId' | 'lastCorrectedBy'> extends never ? true : false>;

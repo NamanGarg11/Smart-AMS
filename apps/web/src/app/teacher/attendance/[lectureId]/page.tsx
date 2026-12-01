@@ -9,53 +9,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { attendanceApi, lectureApi } from '@/lib/api';
 import { spreadsheetCsv } from '@/lib/csv';
-import { Lecture } from '@/types';
+import type { Lecture, LectureAttendancePage } from '@/types';
 import { AttendanceChanges } from '@/components/teacher/AttendanceChanges';
-
-interface AttendanceRecord {
-  student: {
-    id: string;
-    name: string;
-    employeeId: string;
-    email: string | null;
-  };
-  status: 'present' | 'absent' | 'late';
-  markedAt: string | null;
-  markedBy: string | null;
-  boundaryReview?: 'clear' | 'needs_review' | 'unavailable' | 'not_applicable';
-  revision?: number | null;
-  lastCorrectedAt?: string | null;
-}
-
-interface AttendanceData {
-  lecture: {
-    id: string;
-    lectureName: string;
-    subject: string;
-    class: string;
-    section: string;
-    date: string;
-    startTime: string;
-    endTime: string;
-  };
-  attendance: AttendanceRecord[];
-  statistics: {
-    totalStudents: number | null;
-    presentCount: number;
-    absentCount: number | null;
-    lateCount: number;
-    attendancePercentage: number | null;
-  };
-  coverage?: { roster: 'frozen' | 'unknown'; boundaryReviewCount: number };
-  features?: { attendanceOverridesEnabled: boolean };
-}
 
 export default function LectureAttendancePage() {
   const { user } = useAuth();
   const params = useParams();
   const lectureId = params.lectureId as string;
   
-  const [attendanceData, setAttendanceData] = useState<AttendanceData | null>(null);
+  const [attendanceData, setAttendanceData] = useState<LectureAttendancePage | null>(null);
   const [lecture, setLecture] = useState<Lecture | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState<'all' | 'present' | 'absent' | 'late'>('all');
@@ -353,12 +315,12 @@ export default function LectureAttendancePage() {
                             <div className="flex-shrink-0 h-8 w-8">
                               <div className="h-8 w-8 rounded-full bg-gray-300 flex items-center justify-center">
                                 <span className="text-sm font-medium text-gray-700">
-                                  {record.student.name.charAt(0).toUpperCase()}
+                                  {record.student.name?.charAt(0).toUpperCase() ?? '?'}
                                 </span>
                               </div>
                             </div>
                             <div className="ml-4">
-                              <div className="text-sm font-medium text-gray-900">{record.student.name}</div>
+                              <div className="text-sm font-medium text-gray-900">{record.student.name ?? 'Unknown'}</div>
                             </div>
                           </div>
                         </td>

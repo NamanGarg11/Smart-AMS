@@ -336,10 +336,253 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/attendance/student": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the signed-in student attendance history
+         * @description Cookie-authenticated safe GET: no Origin or CSRF header required. Supplied disallowed Origin is rejected before API privacy headers. Global JSON/body-size parsing still applies when a body is supplied. Shared account read quota is 180 per fixed minute. Only page, limit, startDate, endDate, subject, class and section are consumed; unknown query keys are ignored. All summaries and coverage cover the full filtered scope before pagination. Denominator counts completed frozen-roster eligibility including deleted completed lectures. Present plus late count as attended. History includes all recorded statuses and scheduled/cancelled source lectures; orphan lectureId remains a string. Legacy cohort counts use current class/section and missing rosterFrozenAt; unknown history is reported within this filter scope.
+         */
+        get: operations["getStudentAttendance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/attendance/student/{studentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read teacher-scoped student attendance history
+         * @description Cookie-authenticated safe GET: no Origin or CSRF header required. Supplied disallowed Origin is rejected before API privacy headers. Global JSON/body-size parsing still applies when a body is supplied. Shared account read quota is 180 per fixed minute. Only page, limit, startDate, endDate, subject, class and section are consumed; unknown query keys are ignored. All summaries and coverage cover the full filtered scope before pagination. History and denominators are restricted to the signed-in teacher ownership. The target is only ObjectId-validated: missing targets, targets in another cohort, or targets without owned history return 200, possibly empty, without a role or existence check. Otherwise uses the same student-history semantics.
+         */
+        get: operations["getTeacherStudentAttendance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/attendance/lecture/{lectureId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the owner-visible lecture roster
+         * @description Cookie-authenticated safe GET: no Origin or CSRF header required. Supplied disallowed Origin is rejected before API privacy headers. Global JSON/body-size parsing still applies when a body is supplied. Shared account read quota is 180 per fixed minute. Only the owner can read this roster; missing lecture is 404 and foreign ownership is 403. Soft-deleted lectures remain readable. A truthy rosterFrozenAt selects frozen roster identities, including absent students; otherwise legacy records supply identity and email null. Unexpected records are counted but excluded from frozen rows. Legacy denominators are null. Missing records have absent status, null revision/mark/correction fields and not_applicable boundary review. Overrides require the feature flag, known roster, active/completed lecture and no deletion. No query filters or pagination are consumed: all records and evidence are read. This is a current scalability limitation, not a new policy.
+         */
+        get: operations["getLectureAttendance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/attendance/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the teacher attendance aggregate
+         * @description Cookie-authenticated safe GET: no Origin or CSRF header required. Supplied disallowed Origin is rejected before API privacy headers. Global JSON/body-size parsing still applies when a body is supplied. Shared account read quota is 180 per fixed minute. Only page, limit, startDate, endDate, subject, class and section are consumed; unknown query keys are ignored. All summaries and coverage cover the full filtered scope before pagination. Only completed owned lectures count, including soft-deleted lectures. A BSON date rosterFrozenAt establishes a known roster. Unknown roster denominators and percentages are null. Summary average is weighted attended/opportunities across known rosters; all unknown gives null, empty gives zero. Present plus late count as attended; absent is clamped at zero and percentages round half upward.
+         */
+        get: operations["getAttendanceReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AttendanceReportForbidden: components["schemas"]["CorsForbidden"] | {
+            /** @constant */
+            success: false;
+            /** @enum {string} */
+            message: "Access denied" | "Access denied. students are not allowed to access this resource." | "Access denied. teachers are not allowed to access this resource.";
+        };
+        AttendanceHistoryLecture: {
+            _id: components["schemas"]["QRObjectId"];
+            subject: string;
+            date: string;
+            startTime: string;
+            endTime: string;
+        };
+        /** @description Public aggregation projection. Native historical rows may omit status, markedAt, markedBy or lastCorrectedAt; nullable historical status and timestamps remain nullable. No model defaults are invented. */
+        AttendanceHistoryRow: {
+            _id: components["schemas"]["QRObjectId"];
+            studentId: components["schemas"]["QRObjectId"];
+            studentName: string;
+            studentEmployeeId: string;
+            lectureId: components["schemas"]["QRObjectId"] | components["schemas"]["AttendanceHistoryLecture"];
+            lectureName: string;
+            class: string;
+            section: string;
+            teacherId: components["schemas"]["QRObjectId"];
+            teacherName: string;
+            /** @enum {string|null} */
+            status?: "present" | "absent" | "late" | null;
+            markedAt?: string | null;
+            markedBy?: string | null;
+            lastCorrectedAt?: string | null;
+        };
+        AttendanceStatistics: {
+            totalClasses: number;
+            presentClasses: number;
+            lateClasses: number;
+            attendedClasses: number;
+            absentClasses: number;
+            attendancePercentage: number;
+        };
+        AttendanceHistoryCoverage: {
+            /** @constant */
+            scope: "known_frozen_rosters";
+            /** @constant */
+            timezone: "Asia/Kolkata";
+            legacyRecords: number;
+            orphanRecords: number;
+            legacyCohortLectures: number;
+            /** @description True for legacy records, orphan records or completed legacy cohort lectures within the selected report scope. */
+            hasUnknownHistory: boolean;
+        };
+        StudentAttendancePage: {
+            attendance: components["schemas"]["AttendanceHistoryRow"][];
+            statistics: components["schemas"]["AttendanceStatistics"];
+            coverage: components["schemas"]["AttendanceHistoryCoverage"];
+            pagination: components["schemas"]["LecturePagination"];
+        };
+        StudentAttendanceResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["StudentAttendancePage"];
+        };
+        /** @description Authorized owner-visible frozen identity; optional legacy snapshot values may be omitted or null. Unknown legacy roster email is null. */
+        LectureRosterIdentity: {
+            id: components["schemas"]["QRObjectId"];
+            name?: string | null;
+            employeeId?: string | null;
+            email?: string | null;
+        };
+        LectureRosterRow: {
+            student: components["schemas"]["LectureRosterIdentity"];
+            /** @enum {string} */
+            status: "present" | "absent" | "late";
+            markedAt: string | null;
+            markedBy: string | null;
+            revision: number | null;
+            lastCorrectedAt: string | null;
+            /** @enum {string} */
+            boundaryReview: "clear" | "needs_review" | "unavailable" | "not_applicable";
+        };
+        LectureAttendancePage: {
+            lecture: {
+                id: components["schemas"]["QRObjectId"];
+                lectureName: string;
+                subject: string;
+                class: string;
+                section: string;
+                date: string;
+                startTime: string;
+                endTime: string;
+                deletedAt?: string | null;
+            };
+            attendance: components["schemas"]["LectureRosterRow"][];
+            statistics: {
+                totalStudents: number | null;
+                presentCount: number;
+                lateCount: number;
+                attendedCount: number;
+                absentCount: number | null;
+                attendancePercentage: number | null;
+            };
+            features: {
+                attendanceOverridesEnabled: boolean;
+            };
+            coverage: {
+                /** @enum {string} */
+                roster: "frozen" | "unknown";
+                unexpectedAttendanceRows: number;
+                boundaryReviewCount: number;
+            };
+        };
+        LectureAttendanceResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["LectureAttendancePage"];
+        };
+        TeacherAttendanceRow: {
+            lecture: {
+                id: components["schemas"]["QRObjectId"];
+                name: string;
+                subject: string;
+                class: string;
+                section: string;
+                date: string;
+                deletedAt?: string | null;
+            };
+            attendance: {
+                present: number;
+                late: number;
+                total: number | null;
+                absent: number | null;
+                percentage: number | null;
+            };
+            /** @enum {string} */
+            coverage: "frozen_roster" | "unknown_roster";
+        };
+        TeacherAttendancePage: {
+            report: components["schemas"]["TeacherAttendanceRow"][];
+            summary: {
+                totalLectures: number;
+                totalStudents: number;
+                totalOpportunities: number;
+                attended: number;
+                coveredLectures: number;
+                averageAttendance: number | null;
+            };
+            pagination: components["schemas"]["LecturePagination"];
+            coverage: {
+                /** @constant */
+                timezone: "Asia/Kolkata";
+                unknownRosterLectures: number;
+            };
+        };
+        AttendanceReportResponse: {
+            /** @constant */
+            success: true;
+            data: components["schemas"]["TeacherAttendancePage"];
+        };
+        AttendanceReportBadRequest: {
+            /** @constant */
+            success: false;
+            /** @enum {string} */
+            message: "Invalid resource ID" | "Invalid report filters" | "Invalid JSON body";
+        };
         /** @enum {string} */
         AttendanceForecastStatus: "at_target" | "below_target" | "unreachable" | "no_history" | "incomplete_history";
         /** @description no_history and incomplete_history leave all advice fields null. at_target has recoveryClasses=0; maxAdditionalMisses is scenario-capped. below_target has finite recoveryClasses. unreachable means past absences prevent recovery to 100%, so recoveryClasses=null and maxAdditionalMisses=0. canReachTargetWithinScenario is null without a scenario or with unknown/empty history; otherwise it reports reachability within the hypothetical count. */
@@ -1432,6 +1675,30 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["Unavailable"];
+            };
+        };
+        /** @description Invalid report filters/resource ID, or malformed supplied JSON body. */
+        AttendanceReportBadRequestResponse: {
+            headers: {
+                "Cache-Control": components["headers"]["NoStore"];
+                "X-Robots-Tag": components["headers"]["NoRobots"];
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AttendanceReportBadRequest"];
+            };
+        };
+        /** @description Wrong role or foreign roster owner. Supplied disallowed Origin is rejected before API privacy headers. */
+        AttendanceReportForbiddenResponse: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                "X-Robots-Tag"?: "noindex, nofollow";
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AttendanceReportForbidden"];
             };
         };
     };
@@ -2529,6 +2796,260 @@ export interface operations {
                         /** @enum {string} */
                         message: "Error deleting lecture";
                         requestId: string;
+                    } | components["schemas"]["UnexpectedServerError"];
+                };
+            };
+            503: components["responses"]["LectureUnavailableResponse"];
+            504: components["responses"]["RequestTimeoutResponse"];
+        };
+    };
+    getStudentAttendance: {
+        parameters: {
+            query?: {
+                /** @description Serialized as a scalar positive decimal without leading zero, sign, whitespace, fraction or exponent. Default 1. */
+                page?: number;
+                /** @description Serialized as a scalar positive decimal without leading zero, sign, whitespace, fraction or exponent. Default 10. */
+                limit?: number;
+                /** @description Valid calendar date, inclusive Asia/Kolkata day. Both bounds allow at most 366 days difference; one-sided ranges are unbounded. Repeated scalars are invalid. */
+                startDate?: string;
+                /** @description Valid calendar date, inclusive Asia/Kolkata day. Both bounds allow at most 366 days difference; one-sided ranges are unbounded. Repeated scalars are invalid. */
+                endDate?: string;
+                /** @description Case-insensitive literal substring. Untrimmed scalar; empty is ignored. Maximum 100 JavaScript UTF-16 code units (JSON Schema counts code points); repeated values are invalid. */
+                subject?: string;
+                /** @description Exact value. Untrimmed scalar; empty is ignored. Maximum 100 JavaScript UTF-16 code units (JSON Schema counts code points); repeated values are invalid. */
+                class?: string;
+                /** @description Exact value. Untrimmed scalar; empty is ignored. Maximum 100 JavaScript UTF-16 code units (JSON Schema counts code points); repeated values are invalid. */
+                section?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read the signed-in student attendance history */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentAttendanceResponse"];
+                };
+            };
+            400: components["responses"]["AttendanceReportBadRequestResponse"];
+            401: components["responses"]["UnauthenticatedResponse"];
+            403: components["responses"]["AttendanceReportForbiddenResponse"];
+            413: components["responses"]["PayloadTooLargeResponse"];
+            429: components["responses"]["RateLimitedResponse"];
+            /** @description Controller fallback has no body requestId; unexpected global failure includes requestId. Both have X-Request-ID. */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        /** @constant */
+                        message: "Error fetching attendance records";
+                    } | components["schemas"]["UnexpectedServerError"];
+                };
+            };
+            503: components["responses"]["LectureUnavailableResponse"];
+            504: components["responses"]["RequestTimeoutResponse"];
+        };
+    };
+    getTeacherStudentAttendance: {
+        parameters: {
+            query?: {
+                /** @description Serialized as a scalar positive decimal without leading zero, sign, whitespace, fraction or exponent. Default 1. */
+                page?: number;
+                /** @description Serialized as a scalar positive decimal without leading zero, sign, whitespace, fraction or exponent. Default 10. */
+                limit?: number;
+                /** @description Valid calendar date, inclusive Asia/Kolkata day. Both bounds allow at most 366 days difference; one-sided ranges are unbounded. Repeated scalars are invalid. */
+                startDate?: string;
+                /** @description Valid calendar date, inclusive Asia/Kolkata day. Both bounds allow at most 366 days difference; one-sided ranges are unbounded. Repeated scalars are invalid. */
+                endDate?: string;
+                /** @description Case-insensitive literal substring. Untrimmed scalar; empty is ignored. Maximum 100 JavaScript UTF-16 code units (JSON Schema counts code points); repeated values are invalid. */
+                subject?: string;
+                /** @description Exact value. Untrimmed scalar; empty is ignored. Maximum 100 JavaScript UTF-16 code units (JSON Schema counts code points); repeated values are invalid. */
+                class?: string;
+                /** @description Exact value. Untrimmed scalar; empty is ignored. Maximum 100 JavaScript UTF-16 code units (JSON Schema counts code points); repeated values are invalid. */
+                section?: string;
+            };
+            header?: never;
+            path: {
+                studentId: components["schemas"]["QRObjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read teacher-scoped student attendance history */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentAttendanceResponse"];
+                };
+            };
+            400: components["responses"]["AttendanceReportBadRequestResponse"];
+            401: components["responses"]["UnauthenticatedResponse"];
+            403: components["responses"]["AttendanceReportForbiddenResponse"];
+            413: components["responses"]["PayloadTooLargeResponse"];
+            429: components["responses"]["RateLimitedResponse"];
+            /** @description Controller fallback has no body requestId; unexpected global failure includes requestId. Both have X-Request-ID. */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        /** @constant */
+                        message: "Error fetching attendance records";
+                    } | components["schemas"]["UnexpectedServerError"];
+                };
+            };
+            503: components["responses"]["LectureUnavailableResponse"];
+            504: components["responses"]["RequestTimeoutResponse"];
+        };
+    };
+    getLectureAttendance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lectureId: components["schemas"]["QRObjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read the owner-visible lecture roster */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LectureAttendanceResponse"];
+                };
+            };
+            400: components["responses"]["AttendanceReportBadRequestResponse"];
+            401: components["responses"]["UnauthenticatedResponse"];
+            403: components["responses"]["AttendanceReportForbiddenResponse"];
+            /** @description Lecture not found. Deleted lectures are still readable by their owner. */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        /** @constant */
+                        message: "Lecture not found";
+                    };
+                };
+            };
+            413: components["responses"]["PayloadTooLargeResponse"];
+            429: components["responses"]["RateLimitedResponse"];
+            /** @description Controller fallback has no body requestId; unexpected global failure includes requestId. Both have X-Request-ID. */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        /** @constant */
+                        message: "Error fetching lecture attendance";
+                    } | components["schemas"]["UnexpectedServerError"];
+                };
+            };
+            503: components["responses"]["LectureUnavailableResponse"];
+            504: components["responses"]["RequestTimeoutResponse"];
+        };
+    };
+    getAttendanceReport: {
+        parameters: {
+            query?: {
+                /** @description Serialized as a scalar positive decimal without leading zero, sign, whitespace, fraction or exponent. Default 1. */
+                page?: number;
+                /** @description Serialized as a scalar positive decimal without leading zero, sign, whitespace, fraction or exponent. Default 10. */
+                limit?: number;
+                /** @description Valid calendar date, inclusive Asia/Kolkata day. Both bounds allow at most 366 days difference; one-sided ranges are unbounded. Repeated scalars are invalid. */
+                startDate?: string;
+                /** @description Valid calendar date, inclusive Asia/Kolkata day. Both bounds allow at most 366 days difference; one-sided ranges are unbounded. Repeated scalars are invalid. */
+                endDate?: string;
+                /** @description Case-insensitive literal substring. Untrimmed scalar; empty is ignored. Maximum 100 JavaScript UTF-16 code units (JSON Schema counts code points); repeated values are invalid. */
+                subject?: string;
+                /** @description Exact value. Untrimmed scalar; empty is ignored. Maximum 100 JavaScript UTF-16 code units (JSON Schema counts code points); repeated values are invalid. */
+                class?: string;
+                /** @description Exact value. Untrimmed scalar; empty is ignored. Maximum 100 JavaScript UTF-16 code units (JSON Schema counts code points); repeated values are invalid. */
+                section?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read the teacher attendance aggregate */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceReportResponse"];
+                };
+            };
+            400: components["responses"]["AttendanceReportBadRequestResponse"];
+            401: components["responses"]["UnauthenticatedResponse"];
+            403: components["responses"]["AttendanceReportForbiddenResponse"];
+            413: components["responses"]["PayloadTooLargeResponse"];
+            429: components["responses"]["RateLimitedResponse"];
+            /** @description Controller fallback has no body requestId; unexpected global failure includes requestId. Both have X-Request-ID. */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        /** @constant */
+                        message: "Error generating attendance report";
                     } | components["schemas"]["UnexpectedServerError"];
                 };
             };

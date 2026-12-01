@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
-  title: Smart Attendance public API — planner, authentication, QR and lecture slices
+  title: Smart Attendance public API — planner, authentication, QR, lectures and reports
   version: 0.1.0
   description: >-
     Partial public wire contract covering GET /api/attendance/planner and the eight
     existing authentication/browser-session operations and four teacher QR lifecycle
-    operations and six lecture CRUD/list operations. Remaining attendance, report and override operations are outside this document. MongoDB documents and private identity/evidence fields are not DTOs.
+    operations, six lecture CRUD/list operations and four attendance report GET operations. Attendance marking, retired QR retrieval, corrections and audit operations remain outside this document. MongoDB documents and private identity/evidence fields are not DTOs.
 paths:
   /api/attendance/planner:
     get:
@@ -1569,6 +1569,536 @@ paths:
           $ref: "#/components/responses/LectureUnavailableResponse"
         "504":
           $ref: "#/components/responses/RequestTimeoutResponse"
+  /api/attendance/student:
+    get:
+      operationId: getStudentAttendance
+      summary: Read the signed-in student attendance history
+      description: "Cookie-authenticated safe GET: no Origin or CSRF header required.
+        Supplied disallowed Origin is rejected before API privacy headers. Global
+        JSON/body-size parsing still applies when a body is supplied. Shared
+        account read quota is 180 per fixed minute. Only page, limit, startDate,
+        endDate, subject, class and section are consumed; unknown query keys are
+        ignored. All summaries and coverage cover the full filtered scope before
+        pagination. Denominator counts completed frozen-roster eligibility
+        including deleted completed lectures. Present plus late count as attended.
+        History includes all recorded statuses and scheduled/cancelled source
+        lectures; orphan lectureId remains a string. Legacy cohort counts use
+        current class/section and missing rosterFrozenAt; unknown history is
+        reported within this filter scope."
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: Serialized as a scalar positive decimal without leading zero, sign,
+            whitespace, fraction or exponent. Default 1.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          description: Serialized as a scalar positive decimal without leading zero, sign,
+            whitespace, fraction or exponent. Default 10.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: startDate
+          in: query
+          required: false
+          description: Valid calendar date, inclusive Asia/Kolkata day. Both bounds allow
+            at most 366 days difference; one-sided ranges are unbounded. Repeated
+            scalars are invalid.
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+        - name: endDate
+          in: query
+          required: false
+          description: Valid calendar date, inclusive Asia/Kolkata day. Both bounds allow
+            at most 366 days difference; one-sided ranges are unbounded. Repeated
+            scalars are invalid.
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+        - name: subject
+          in: query
+          required: false
+          description: Case-insensitive literal substring. Untrimmed scalar; empty is
+            ignored. Maximum 100 JavaScript UTF-16 code units (JSON Schema counts
+            code points); repeated values are invalid.
+          schema:
+            type: string
+            maxLength: 100
+        - name: class
+          in: query
+          required: false
+          description: Exact value. Untrimmed scalar; empty is ignored. Maximum 100
+            JavaScript UTF-16 code units (JSON Schema counts code points);
+            repeated values are invalid.
+          schema:
+            type: string
+            maxLength: 100
+        - name: section
+          in: query
+          required: false
+          description: Exact value. Untrimmed scalar; empty is ignored. Maximum 100
+            JavaScript UTF-16 code units (JSON Schema counts code points);
+            repeated values are invalid.
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: Read the signed-in student attendance history
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudentAttendanceResponse"
+        "400":
+          $ref: "#/components/responses/AttendanceReportBadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/AttendanceReportForbiddenResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitedResponse"
+        "500":
+          description: Controller fallback has no body requestId; unexpected global
+            failure includes requestId. Both have X-Request-ID.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required:
+                      - success
+                      - message
+                    properties:
+                      success:
+                        type: boolean
+                        const: false
+                      message:
+                        type: string
+                        const: Error fetching attendance records
+                  - $ref: "#/components/schemas/UnexpectedServerError"
+        "503":
+          $ref: "#/components/responses/LectureUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/RequestTimeoutResponse"
+  /api/attendance/student/{studentId}:
+    get:
+      operationId: getTeacherStudentAttendance
+      summary: Read teacher-scoped student attendance history
+      description: "Cookie-authenticated safe GET: no Origin or CSRF header required.
+        Supplied disallowed Origin is rejected before API privacy headers. Global
+        JSON/body-size parsing still applies when a body is supplied. Shared
+        account read quota is 180 per fixed minute. Only page, limit, startDate,
+        endDate, subject, class and section are consumed; unknown query keys are
+        ignored. All summaries and coverage cover the full filtered scope before
+        pagination. History and denominators are restricted to the signed-in
+        teacher ownership. The target is only ObjectId-validated: missing targets,
+        targets in another cohort, or targets without owned history return 200,
+        possibly empty, without a role or existence check. Otherwise uses the same
+        student-history semantics."
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: studentId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/QRObjectId"
+        - name: page
+          in: query
+          required: false
+          description: Serialized as a scalar positive decimal without leading zero, sign,
+            whitespace, fraction or exponent. Default 1.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          description: Serialized as a scalar positive decimal without leading zero, sign,
+            whitespace, fraction or exponent. Default 10.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: startDate
+          in: query
+          required: false
+          description: Valid calendar date, inclusive Asia/Kolkata day. Both bounds allow
+            at most 366 days difference; one-sided ranges are unbounded. Repeated
+            scalars are invalid.
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+        - name: endDate
+          in: query
+          required: false
+          description: Valid calendar date, inclusive Asia/Kolkata day. Both bounds allow
+            at most 366 days difference; one-sided ranges are unbounded. Repeated
+            scalars are invalid.
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+        - name: subject
+          in: query
+          required: false
+          description: Case-insensitive literal substring. Untrimmed scalar; empty is
+            ignored. Maximum 100 JavaScript UTF-16 code units (JSON Schema counts
+            code points); repeated values are invalid.
+          schema:
+            type: string
+            maxLength: 100
+        - name: class
+          in: query
+          required: false
+          description: Exact value. Untrimmed scalar; empty is ignored. Maximum 100
+            JavaScript UTF-16 code units (JSON Schema counts code points);
+            repeated values are invalid.
+          schema:
+            type: string
+            maxLength: 100
+        - name: section
+          in: query
+          required: false
+          description: Exact value. Untrimmed scalar; empty is ignored. Maximum 100
+            JavaScript UTF-16 code units (JSON Schema counts code points);
+            repeated values are invalid.
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: Read teacher-scoped student attendance history
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudentAttendanceResponse"
+        "400":
+          $ref: "#/components/responses/AttendanceReportBadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/AttendanceReportForbiddenResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitedResponse"
+        "500":
+          description: Controller fallback has no body requestId; unexpected global
+            failure includes requestId. Both have X-Request-ID.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required:
+                      - success
+                      - message
+                    properties:
+                      success:
+                        type: boolean
+                        const: false
+                      message:
+                        type: string
+                        const: Error fetching attendance records
+                  - $ref: "#/components/schemas/UnexpectedServerError"
+        "503":
+          $ref: "#/components/responses/LectureUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/RequestTimeoutResponse"
+  /api/attendance/lecture/{lectureId}:
+    get:
+      operationId: getLectureAttendance
+      summary: Read the owner-visible lecture roster
+      description: "Cookie-authenticated safe GET: no Origin or CSRF header required.
+        Supplied disallowed Origin is rejected before API privacy headers. Global
+        JSON/body-size parsing still applies when a body is supplied. Shared
+        account read quota is 180 per fixed minute. Only the owner can read this
+        roster; missing lecture is 404 and foreign ownership is 403. Soft-deleted
+        lectures remain readable. A truthy rosterFrozenAt selects frozen roster
+        identities, including absent students; otherwise legacy records supply
+        identity and email null. Unexpected records are counted but excluded from
+        frozen rows. Legacy denominators are null. Missing records have absent
+        status, null revision/mark/correction fields and not_applicable boundary
+        review. Overrides require the feature flag, known roster, active/completed
+        lecture and no deletion. No query filters or pagination are consumed: all
+        records and evidence are read. This is a current scalability limitation,
+        not a new policy."
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: lectureId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/QRObjectId"
+      responses:
+        "200":
+          description: Read the owner-visible lecture roster
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LectureAttendanceResponse"
+        "400":
+          $ref: "#/components/responses/AttendanceReportBadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/AttendanceReportForbiddenResponse"
+        "404":
+          description: Lecture not found. Deleted lectures are still readable by their owner.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - success
+                  - message
+                properties:
+                  success:
+                    type: boolean
+                    const: false
+                  message:
+                    type: string
+                    const: Lecture not found
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitedResponse"
+        "500":
+          description: Controller fallback has no body requestId; unexpected global
+            failure includes requestId. Both have X-Request-ID.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required:
+                      - success
+                      - message
+                    properties:
+                      success:
+                        type: boolean
+                        const: false
+                      message:
+                        type: string
+                        const: Error fetching lecture attendance
+                  - $ref: "#/components/schemas/UnexpectedServerError"
+        "503":
+          $ref: "#/components/responses/LectureUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/RequestTimeoutResponse"
+  /api/attendance/report:
+    get:
+      operationId: getAttendanceReport
+      summary: Read the teacher attendance aggregate
+      description: "Cookie-authenticated safe GET: no Origin or CSRF header required.
+        Supplied disallowed Origin is rejected before API privacy headers. Global
+        JSON/body-size parsing still applies when a body is supplied. Shared
+        account read quota is 180 per fixed minute. Only page, limit, startDate,
+        endDate, subject, class and section are consumed; unknown query keys are
+        ignored. All summaries and coverage cover the full filtered scope before
+        pagination. Only completed owned lectures count, including soft-deleted
+        lectures. A BSON date rosterFrozenAt establishes a known roster. Unknown
+        roster denominators and percentages are null. Summary average is weighted
+        attended/opportunities across known rosters; all unknown gives null, empty
+        gives zero. Present plus late count as attended; absent is clamped at zero
+        and percentages round half upward."
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: Serialized as a scalar positive decimal without leading zero, sign,
+            whitespace, fraction or exponent. Default 1.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          description: Serialized as a scalar positive decimal without leading zero, sign,
+            whitespace, fraction or exponent. Default 10.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: startDate
+          in: query
+          required: false
+          description: Valid calendar date, inclusive Asia/Kolkata day. Both bounds allow
+            at most 366 days difference; one-sided ranges are unbounded. Repeated
+            scalars are invalid.
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+        - name: endDate
+          in: query
+          required: false
+          description: Valid calendar date, inclusive Asia/Kolkata day. Both bounds allow
+            at most 366 days difference; one-sided ranges are unbounded. Repeated
+            scalars are invalid.
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+        - name: subject
+          in: query
+          required: false
+          description: Case-insensitive literal substring. Untrimmed scalar; empty is
+            ignored. Maximum 100 JavaScript UTF-16 code units (JSON Schema counts
+            code points); repeated values are invalid.
+          schema:
+            type: string
+            maxLength: 100
+        - name: class
+          in: query
+          required: false
+          description: Exact value. Untrimmed scalar; empty is ignored. Maximum 100
+            JavaScript UTF-16 code units (JSON Schema counts code points);
+            repeated values are invalid.
+          schema:
+            type: string
+            maxLength: 100
+        - name: section
+          in: query
+          required: false
+          description: Exact value. Untrimmed scalar; empty is ignored. Maximum 100
+            JavaScript UTF-16 code units (JSON Schema counts code points);
+            repeated values are invalid.
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: Read the teacher attendance aggregate
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttendanceReportResponse"
+        "400":
+          $ref: "#/components/responses/AttendanceReportBadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/AttendanceReportForbiddenResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/RateLimitedResponse"
+        "500":
+          description: Controller fallback has no body requestId; unexpected global
+            failure includes requestId. Both have X-Request-ID.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required:
+                      - success
+                      - message
+                    properties:
+                      success:
+                        type: boolean
+                        const: false
+                      message:
+                        type: string
+                        const: Error generating attendance report
+                  - $ref: "#/components/schemas/UnexpectedServerError"
+        "503":
+          $ref: "#/components/responses/LectureUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/RequestTimeoutResponse"
 components:
   securitySchemes:
     productionSession:
@@ -2152,7 +2682,577 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Unavailable"
+    AttendanceReportBadRequestResponse:
+      description: Invalid report filters/resource ID, or malformed supplied JSON body.
+      headers:
+        Cache-Control:
+          $ref: "#/components/headers/NoStore"
+        X-Robots-Tag:
+          $ref: "#/components/headers/NoRobots"
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AttendanceReportBadRequest"
+    AttendanceReportForbiddenResponse:
+      description: Wrong role or foreign roster owner. Supplied disallowed Origin is
+        rejected before API privacy headers.
+      headers:
+        Cache-Control:
+          required: false
+          schema:
+            type: string
+            const: no-store
+        X-Robots-Tag:
+          required: false
+          schema:
+            type: string
+            const: noindex, nofollow
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AttendanceReportForbidden"
   schemas:
+    AttendanceReportForbidden:
+      oneOf:
+        - $ref: '#/components/schemas/CorsForbidden'
+        - type: object
+          additionalProperties: false
+          required: [success, message]
+          properties:
+            success: { type: boolean, const: false }
+            message:
+              type: string
+              enum:
+                - Access denied
+                - Access denied. students are not allowed to access this resource.
+                - Access denied. teachers are not allowed to access this resource.
+    AttendanceHistoryLecture:
+      type: object
+      additionalProperties: false
+      required:
+        - _id
+        - subject
+        - date
+        - startTime
+        - endTime
+      properties:
+        _id:
+          $ref: "#/components/schemas/QRObjectId"
+        subject:
+          type: string
+        date:
+          type: string
+          pattern: '^(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+        startTime:
+          type: string
+        endTime:
+          type: string
+    AttendanceHistoryRow:
+      type: object
+      additionalProperties: false
+      required:
+        - _id
+        - studentId
+        - studentName
+        - studentEmployeeId
+        - lectureId
+        - lectureName
+        - class
+        - section
+        - teacherId
+        - teacherName
+      properties:
+        _id:
+          $ref: "#/components/schemas/QRObjectId"
+        studentId:
+          $ref: "#/components/schemas/QRObjectId"
+        studentName:
+          type: string
+        studentEmployeeId:
+          type: string
+        lectureId:
+          oneOf:
+            - $ref: "#/components/schemas/QRObjectId"
+            - $ref: "#/components/schemas/AttendanceHistoryLecture"
+        lectureName:
+          type: string
+        class:
+          type: string
+        section:
+          type: string
+        teacherId:
+          $ref: "#/components/schemas/QRObjectId"
+        teacherName:
+          type: string
+        status:
+          type: [string, "null"]
+          enum:
+            - present
+            - absent
+            - late
+            - null
+        markedAt:
+          type:
+            - string
+            - "null"
+          pattern: '^(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+        markedBy:
+          type:
+            - string
+            - "null"
+        lastCorrectedAt:
+          type:
+            - string
+            - "null"
+          pattern: '^(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+      description: Public aggregation projection. Native historical rows may omit
+        status, markedAt, markedBy or lastCorrectedAt; nullable historical
+        status and timestamps remain nullable. No model defaults are invented.
+    AttendanceStatistics:
+      type: object
+      additionalProperties: false
+      required:
+        - totalClasses
+        - presentClasses
+        - lateClasses
+        - attendedClasses
+        - absentClasses
+        - attendancePercentage
+      properties:
+        totalClasses:
+          type: integer
+          minimum: 0
+        presentClasses:
+          type: integer
+          minimum: 0
+        lateClasses:
+          type: integer
+          minimum: 0
+        attendedClasses:
+          type: integer
+          minimum: 0
+        absentClasses:
+          type: integer
+          minimum: 0
+        attendancePercentage:
+          type: integer
+          minimum: 0
+    AttendanceHistoryCoverage:
+      type: object
+      additionalProperties: false
+      required:
+        - scope
+        - timezone
+        - legacyRecords
+        - orphanRecords
+        - legacyCohortLectures
+        - hasUnknownHistory
+      properties:
+        scope:
+          type: string
+          const: known_frozen_rosters
+        timezone:
+          type: string
+          const: Asia/Kolkata
+        legacyRecords:
+          type: integer
+          minimum: 0
+        orphanRecords:
+          type: integer
+          minimum: 0
+        legacyCohortLectures:
+          type: integer
+          minimum: 0
+        hasUnknownHistory:
+          type: boolean
+          description: True for legacy records, orphan records or completed legacy cohort
+            lectures within the selected report scope.
+    StudentAttendancePage:
+      type: object
+      additionalProperties: false
+      required:
+        - attendance
+        - statistics
+        - coverage
+        - pagination
+      properties:
+        attendance:
+          type: array
+          items:
+            $ref: "#/components/schemas/AttendanceHistoryRow"
+        statistics:
+          $ref: "#/components/schemas/AttendanceStatistics"
+        coverage:
+          $ref: "#/components/schemas/AttendanceHistoryCoverage"
+        pagination:
+          $ref: "#/components/schemas/LecturePagination"
+    StudentAttendanceResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: "#/components/schemas/StudentAttendancePage"
+    LectureRosterIdentity:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+      properties:
+        id:
+          $ref: "#/components/schemas/QRObjectId"
+        name:
+          type:
+            - string
+            - "null"
+        employeeId:
+          type:
+            - string
+            - "null"
+        email:
+          type:
+            - string
+            - "null"
+      description: Authorized owner-visible frozen identity; optional legacy snapshot
+        values may be omitted or null. Unknown legacy roster email is null.
+    LectureRosterRow:
+      type: object
+      additionalProperties: false
+      required:
+        - student
+        - status
+        - markedAt
+        - markedBy
+        - revision
+        - lastCorrectedAt
+        - boundaryReview
+      properties:
+        student:
+          $ref: "#/components/schemas/LectureRosterIdentity"
+        status:
+          type: string
+          enum:
+            - present
+            - absent
+            - late
+        markedAt:
+          type:
+            - string
+            - "null"
+          pattern: '^(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+        markedBy:
+          type:
+            - string
+            - "null"
+        revision:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+        lastCorrectedAt:
+          type:
+            - string
+            - "null"
+          pattern: '^(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+        boundaryReview:
+          type: string
+          enum:
+            - clear
+            - needs_review
+            - unavailable
+            - not_applicable
+    LectureAttendancePage:
+      type: object
+      additionalProperties: false
+      required:
+        - lecture
+        - attendance
+        - statistics
+        - features
+        - coverage
+      properties:
+        lecture:
+          type: object
+          additionalProperties: false
+          required:
+            - id
+            - lectureName
+            - subject
+            - class
+            - section
+            - date
+            - startTime
+            - endTime
+          properties:
+            id:
+              $ref: "#/components/schemas/QRObjectId"
+            lectureName:
+              type: string
+            subject:
+              type: string
+            class:
+              type: string
+            section:
+              type: string
+            date:
+              type: string
+              pattern: '^(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+            startTime:
+              type: string
+            endTime:
+              type: string
+            deletedAt:
+              type:
+                - string
+                - "null"
+              pattern: '^(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+        attendance:
+          type: array
+          items:
+            $ref: "#/components/schemas/LectureRosterRow"
+        statistics:
+          type: object
+          additionalProperties: false
+          required:
+            - totalStudents
+            - presentCount
+            - lateCount
+            - attendedCount
+            - absentCount
+            - attendancePercentage
+          properties:
+            totalStudents:
+              type:
+                - integer
+                - "null"
+              minimum: 0
+            presentCount:
+              type: integer
+              minimum: 0
+            lateCount:
+              type: integer
+              minimum: 0
+            attendedCount:
+              type: integer
+              minimum: 0
+            absentCount:
+              type:
+                - integer
+                - "null"
+              minimum: 0
+            attendancePercentage:
+              type:
+                - integer
+                - "null"
+              minimum: 0
+        features:
+          type: object
+          additionalProperties: false
+          required:
+            - attendanceOverridesEnabled
+          properties:
+            attendanceOverridesEnabled:
+              type: boolean
+        coverage:
+          type: object
+          additionalProperties: false
+          required:
+            - roster
+            - unexpectedAttendanceRows
+            - boundaryReviewCount
+          properties:
+            roster:
+              type: string
+              enum:
+                - frozen
+                - unknown
+            unexpectedAttendanceRows:
+              type: integer
+              minimum: 0
+            boundaryReviewCount:
+              type: integer
+              minimum: 0
+    LectureAttendanceResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: "#/components/schemas/LectureAttendancePage"
+    TeacherAttendanceRow:
+      type: object
+      additionalProperties: false
+      required:
+        - lecture
+        - attendance
+        - coverage
+      properties:
+        lecture:
+          type: object
+          additionalProperties: false
+          required:
+            - id
+            - name
+            - subject
+            - class
+            - section
+            - date
+          properties:
+            id:
+              $ref: "#/components/schemas/QRObjectId"
+            name:
+              type: string
+            subject:
+              type: string
+            class:
+              type: string
+            section:
+              type: string
+            date:
+              type: string
+              pattern: '^(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+            deletedAt:
+              type:
+                - string
+                - "null"
+              pattern: '^(?:\d{4}|[+-]\d{6})-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$'
+        attendance:
+          type: object
+          additionalProperties: false
+          required:
+            - present
+            - late
+            - total
+            - absent
+            - percentage
+          properties:
+            present:
+              type: integer
+              minimum: 0
+            late:
+              type: integer
+              minimum: 0
+            total:
+              type:
+                - integer
+                - "null"
+              minimum: 0
+            absent:
+              type:
+                - integer
+                - "null"
+              minimum: 0
+            percentage:
+              type:
+                - integer
+                - "null"
+              minimum: 0
+        coverage:
+          type: string
+          enum:
+            - frozen_roster
+            - unknown_roster
+    TeacherAttendancePage:
+      type: object
+      additionalProperties: false
+      required:
+        - report
+        - summary
+        - pagination
+        - coverage
+      properties:
+        report:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeacherAttendanceRow"
+        summary:
+          type: object
+          additionalProperties: false
+          required:
+            - totalLectures
+            - totalStudents
+            - totalOpportunities
+            - attended
+            - coveredLectures
+            - averageAttendance
+          properties:
+            totalLectures:
+              type: integer
+              minimum: 0
+            totalStudents:
+              type: integer
+              minimum: 0
+            totalOpportunities:
+              type: integer
+              minimum: 0
+            attended:
+              type: integer
+              minimum: 0
+            coveredLectures:
+              type: integer
+              minimum: 0
+            averageAttendance:
+              type:
+                - integer
+                - "null"
+              minimum: 0
+        pagination:
+          $ref: "#/components/schemas/LecturePagination"
+        coverage:
+          type: object
+          additionalProperties: false
+          required:
+            - timezone
+            - unknownRosterLectures
+          properties:
+            timezone:
+              type: string
+              const: Asia/Kolkata
+            unknownRosterLectures:
+              type: integer
+              minimum: 0
+    AttendanceReportResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: "#/components/schemas/TeacherAttendancePage"
+    AttendanceReportBadRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - message
+      properties:
+        success:
+          type: boolean
+          const: false
+        message:
+          type: string
+          enum:
+            - Invalid resource ID
+            - Invalid report filters
+            - Invalid JSON body
     AttendanceForecastStatus:
       type: string
       enum: [at_target, below_target, unreachable, no_history, incomplete_history]

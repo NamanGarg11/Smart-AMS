@@ -91,8 +91,8 @@ export default function StudentDashboard() {
           <div className="flex justify-between items-center gap-3 mb-4"><h2 className="text-lg font-medium">Recent Attendance</h2><Link href="/student/history" className="text-blue-700 underline text-sm">View all</Link></div>
           {isLoading ? <p className="py-4 text-center">Loading attendance…</p> : !ready ? null : recentAttendance.length === 0 ? <p className="text-center py-8 text-gray-600">No attendance records yet. Start scanning QR codes!</p> :
             <div className="space-y-3">{recentAttendance.map(record => <article key={record._id} className="flex flex-wrap gap-3 items-center justify-between p-3 bg-gray-50 rounded-lg">
-              <div><h3 className="font-medium">{record.lectureName}</h3><p className="text-sm text-gray-600">Marked by {record.teacherName}</p><p className="text-sm text-gray-600">{new Date(record.markedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</p></div>
-              <span className={`px-2 py-1 text-xs rounded ${record.status === 'present' ? 'bg-green-100 text-green-800' : record.status === 'late' ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800'}`}>{record.status.toUpperCase()}</span>
+              <div><h3 className="font-medium">{record.lectureName}</h3><p className="text-sm text-gray-600">Marked by {record.teacherName}</p><p className="text-sm text-gray-600">{record.markedAt ? `${new Date(record.markedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST` : 'Not recorded'}</p></div>
+              <span className={`px-2 py-1 text-xs rounded ${record.status === 'present' ? 'bg-green-100 text-green-800' : record.status === 'late' ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800'}`}>{record.status?.toUpperCase() ?? 'UNKNOWN'}</span>
             </article>)}</div>}
         </section>
       </div>

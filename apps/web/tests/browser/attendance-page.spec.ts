@@ -177,3 +177,17 @@ test('India dates, keyboard filter, contained scrolling and scoped print retain 
   await expect(page.getByRole('cell', { name: student.employeeId, exact: true })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: 'Marked At (IST)' })).toBeVisible();
 });
+
+test('owner roster renders omitted and null frozen identity without breaking the page', async ({ page }) => {
+  const data = roster();
+  await page.route(`**/api/attendance/lecture/${id}`, route => route.fulfill(success({ ...data,
+    attendance: [
+      { ...data.attendance[0], student: { id: student.id } },
+      { ...data.attendance[0], student: { id: 'nullable-student', name: null, employeeId: null, email: null } },
+    ], features: { attendanceOverridesEnabled: false },
+  })));
+  await page.goto(`/teacher/attendance/${id}`);
+  await expect(page.getByRole('heading', { name: lecture.lectureName, exact: true })).toBeVisible();
+  await expect(page.getByText('Unknown', { exact: true })).toHaveCount(5);
+  await expect(page.getByRole('cell', { name: 'LATE', exact: false })).toHaveCount(2);
+});

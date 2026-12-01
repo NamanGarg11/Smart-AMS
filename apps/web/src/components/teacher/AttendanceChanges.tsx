@@ -4,11 +4,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { attendanceApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/errors';
 
-export interface EditableAttendance {
-  student: { id: string; name: string };
-  status: 'present' | 'late' | 'absent';
-  revision?: number | null;
-}
+import type { LectureRosterRow } from '@/types';
+
+export type EditableAttendance = Pick<LectureRosterRow, 'student' | 'status' | 'revision'>;
 interface AuditEntry {
   _id: string;
   reason: string;

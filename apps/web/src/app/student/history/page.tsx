@@ -3,14 +3,14 @@ import { useAuth } from '@/context/AuthContext';
 import { Navigation } from '@/components/layout/Navigation';
 import { useEffect, useState } from 'react';
 import { attendanceApi } from '@/lib/api';
-import { AttendanceRecord } from '@/types';
+import type { AttendanceRecord, StudentAttendancePage } from '@/types';
 import { ReportCoverageNotice } from '@/components/student/ReportCoverageNotice';
 import { getErrorMessage } from '@/lib/errors';
 
 export default function AttendanceHistoryPage() {
   const { user } = useAuth();
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
-  const [stats, setStats] = useState<Partial<Record<'totalClasses' | 'attendedClasses' | 'absentClasses' | 'attendancePercentage', number>>>({});
+  const [stats, setStats] = useState<Partial<StudentAttendancePage['statistics']>>({});
   const [unknownHistory, setUnknownHistory] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -120,8 +120,8 @@ export default function AttendanceHistoryPage() {
                             <div className="text-sm text-gray-900">{record.teacherName}</div>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm text-gray-900">{new Date(record.markedAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}</div>
-                            <div className="text-sm text-gray-500">{new Date(record.markedAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</div>
+                            <div className="text-sm text-gray-900">{record.markedAt ? new Date(record.markedAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'Not recorded'}</div>
+                            <div className="text-sm text-gray-500">{record.markedAt ? `${new Date(record.markedAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })} IST` : ''}</div>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <span className={`px-2 py-1 text-xs rounded-full ${
@@ -129,7 +129,7 @@ export default function AttendanceHistoryPage() {
                               record.status === 'late' ? 'bg-yellow-100 text-yellow-800' :
                               'bg-red-100 text-red-800'
                             }`}>
-                              {record.status.toUpperCase()}
+                              {record.status?.toUpperCase() ?? 'UNKNOWN'}
                             </span>
                             {record.lastCorrectedAt && <p className="mt-1 text-xs text-gray-600">Teacher updated · Contact your lecture teacher to review a disputed result.</p>}
                           </td>

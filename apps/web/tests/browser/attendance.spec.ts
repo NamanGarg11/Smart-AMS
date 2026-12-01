@@ -144,3 +144,20 @@ test('teacher QR display reload shows the server image and refreshes the same se
   await refreshed;
   await expect(page.getByRole('img', { name: 'Attendance QR Code' })).toBeVisible();
 });
+
+for (const destination of ['/student/history', '/student/dashboard']) {
+  test(`${destination} renders omitted and nullable historical marks/status without a fabricated date`, async ({ page }) => {
+    await signIn(page);
+    const row = { _id: 'a'.repeat(24), studentId: 'b'.repeat(24), studentName: student.name, studentEmployeeId: student.employeeId,
+      lectureId: 'c'.repeat(24), lectureName: 'Historical Physics', class: 'BSc', section: 'A', teacherId: 'd'.repeat(24), teacherName: 'Synthetic Teacher' };
+    const data: components['schemas']['StudentAttendancePage'] = { ...history,
+      attendance: [row, { ...row, _id: 'e'.repeat(24), lectureName: 'Nullable Physics', status: null, markedAt: null, markedBy: null, lastCorrectedAt: null }],
+      coverage: { scope: 'known_frozen_rosters', timezone: 'Asia/Kolkata', legacyRecords: 0, orphanRecords: 2, legacyCohortLectures: 0, hasUnknownHistory: true } };
+    await page.route('**/api/attendance/student*', route => route.fulfill({ json: { success: true, data } }));
+    await page.goto(destination);
+    await expect(page.getByText('Historical Physics', { exact: true })).toBeVisible();
+    await expect(page.getByText('Not recorded', { exact: true })).toHaveCount(2);
+    await expect(page.getByText('UNKNOWN', { exact: true })).toHaveCount(2);
+    await expect(page.getByText(/Invalid Date|1970/)).toHaveCount(0);
+  });
+}

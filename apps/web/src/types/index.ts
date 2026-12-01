@@ -9,22 +9,13 @@ export type TeacherLectureQuery = operations['getTeacherLectures']['parameters']
 export type StudentLectureQuery = operations['getStudentLectures']['parameters']['query'];
 export type LectureUpdateInput = components['schemas']['LectureUpdateInput'];
 
-export interface AttendanceRecord {
-  lastCorrectedAt?: string | null;
-  _id: string;
-  studentId: string;
-  studentName: string;
-  studentEmployeeId: string;
-  lectureId: string;
-  lectureName: string;
-  class: string;
-  section: string;
-  teacherId: string;
-  teacherName: string;
-  status: 'present' | 'absent' | 'late';
-  markedAt: string;
-  markedBy: string;
-}
+export type AttendanceRecord = components['schemas']['AttendanceHistoryRow'];
+export type StudentAttendancePage = components['schemas']['StudentAttendancePage'];
+export type LectureAttendancePage = components['schemas']['LectureAttendancePage'];
+export type LectureRosterRow = components['schemas']['LectureRosterRow'];
+export type AttendanceReportPage = components['schemas']['TeacherAttendancePage'];
+export type StudentAttendanceQuery = operations['getStudentAttendance']['parameters']['query'];
+export type AttendanceReportQuery = operations['getAttendanceReport']['parameters']['query'];
 
 export interface ApiResponse<T> {
   success: boolean;
