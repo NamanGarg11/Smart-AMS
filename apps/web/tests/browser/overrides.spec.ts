@@ -85,3 +85,18 @@ test('student history identifies the corrected result without disclosing the pri
   await expect(page.getByText('Teacher updated · Contact your lecture teacher to review a disputed result.')).toBeVisible();
   await expect(page.getByText('LATE', { exact: true })).toBeVisible();
 });
+
+test('owner audit renders omitted and null legacy timestamps as not recorded', async ({ page }) => {
+  await page.route(`**/api/attendance/lecture/${lectureId}`, route => route.fulfill({ json: { success: true, data: roster('late', 2, false) } }));
+  const base = { attendanceId: 'aaaaaaaaaaaaaaaaaaaaaaaa', lectureId: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+    studentId: 'cccccccccccccccccccccccc', actorId: 'dddddddddddddddddddddddd', requestId: 'synthetic-request',
+    reason: 'Synthetic attendance verified', after: { status: 'late', revision: 2, markedAt: null, markedBy: null } };
+  await page.route('**/audit*', route => route.fulfill({ json: { success: true, data: { entries: [
+    { ...base, _id: 'eeeeeeeeeeeeeeeeeeeeeeee' },
+    { ...base, _id: 'ffffffffffffffffffffffff', before: null, createdAt: null },
+  ], pagination: { current: 1, pages: 1, total: 2 } } } }));
+  await page.goto(`/teacher/attendance/${lectureId}`);
+  await page.getByRole('button', { name: `View changes for ${student.name}` }).click();
+  await expect(page.getByText('Not recorded · Teacher ID:', { exact: false })).toHaveCount(2);
+  await expect(page.getByText(/Invalid Date|1970/)).toHaveCount(0);
+});

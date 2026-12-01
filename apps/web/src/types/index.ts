@@ -15,6 +15,9 @@ export type LectureAttendancePage = components['schemas']['LectureAttendancePage
 export type LectureRosterRow = components['schemas']['LectureRosterRow'];
 export type AttendanceReportPage = components['schemas']['TeacherAttendancePage'];
 export type StudentAttendanceQuery = operations['getStudentAttendance']['parameters']['query'];
+export type AttendanceCorrectionInput = components['schemas']['AttendanceCorrectionInput'];
+export type AttendanceAuditEntry = components['schemas']['AttendanceAuditEntry'];
+export type AttendanceAuditQuery = operations['getAttendanceAudit']['parameters']['query'];
 export type AttendanceReportQuery = operations['getAttendanceReport']['parameters']['query'];
 
 export interface ApiResponse<T> {

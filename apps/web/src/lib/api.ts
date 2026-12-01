@@ -1,6 +1,6 @@
 import type { components, operations } from '../../../../packages/contracts/src/api';
 import axios, { AxiosError, CanceledError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
-import type { RegistrationInput, LoginInput, LectureInput, LectureUpdateInput, TeacherLectureQuery, StudentLectureQuery, StudentAttendanceQuery, AttendanceReportQuery, QueryParams } from '@/types';
+import type { RegistrationInput, LoginInput, LectureInput, LectureUpdateInput, TeacherLectureQuery, StudentLectureQuery, StudentAttendanceQuery, AttendanceReportQuery, AttendanceAuditQuery, AttendanceCorrectionInput } from '@/types';
 
 type QRStartResponse = operations['startQRSession']['responses'][200]['content']['application/json'];
 type QRRefreshResponse = operations['refreshQRToken']['responses'][200]['content']['application/json'];
@@ -130,10 +130,10 @@ export const attendanceApi = {
   getStudentHistory: (params?: StudentAttendanceQuery, signal?: AbortSignal) => api.get<components['schemas']['StudentAttendanceResponse']>('/api/attendance/student', { params, signal }),
   getLectureAttendance: (lectureId: string, signal?: AbortSignal) => api.get<components['schemas']['LectureAttendanceResponse']>(`/api/attendance/lecture/${lectureId}`, { signal }),
   getReport: (params?: AttendanceReportQuery, signal?: AbortSignal) => api.get<components['schemas']['AttendanceReportResponse']>('/api/attendance/report', { params, signal, timeout: 10000 }),
-  correct: (lectureId: string, studentId: string, data: { status: 'present' | 'late' | 'absent'; reason: string; expectedRevision: number | null }, signal?: AbortSignal) =>
-    api.put(`/api/attendance/lecture/${lectureId}/student/${studentId}/override`, data, { signal }),
-  getAudit: (lectureId: string, studentId: string, params?: QueryParams, signal?: AbortSignal) =>
-    api.get(`/api/attendance/lecture/${lectureId}/student/${studentId}/audit`, { params, signal }),
+  correct: (lectureId: string, studentId: string, data: AttendanceCorrectionInput, signal?: AbortSignal) =>
+    api.put<operations['correctAttendance']['responses'][200]['content']['application/json']>(`/api/attendance/lecture/${lectureId}/student/${studentId}/override`, data, { signal }),
+  getAudit: (lectureId: string, studentId: string, params?: AttendanceAuditQuery, signal?: AbortSignal) =>
+    api.get<operations['getAttendanceAudit']['responses'][200]['content']['application/json']>(`/api/attendance/lecture/${lectureId}/student/${studentId}/audit`, { params, signal }),
 };
 
 // QR API

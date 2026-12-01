@@ -6,9 +6,8 @@ with the API's exact development dependency `openapi-typescript`. It currently c
 operations (`csrf`, registration, login, profile, logout, logout-all, session list
 and session revoke), teacher QR start, refresh, status and Stop, plus six lecture
 create/list/detail/update/delete operations and four attendance report GET operations
-(student history, teacher-scoped student history, owner roster and teacher aggregate).
-Attendance marking, retired QR retrieval, correction and audit operations remain outside
-this partial contract. MongoDB documents are not transport types.
+(student history, teacher-scoped student history, owner roster and teacher aggregate), plus owner correction and audit operations.
+Attendance marking and retired QR retrieval remain outside this partial contract. MongoDB documents are not transport types.
 
 From the repository root:
 
@@ -18,7 +17,7 @@ npm run contract:check
 ```
 
 Edit the OpenAPI source, regenerate and commit both files together. Never hand-edit
-the declaration file or add competing planner/auth/session/teacher-QR/lecture/report DTOs. `contract:check` compiles the
+the declaration file or add competing planner/auth/session/teacher-QR/lecture/report/correction/audit DTOs. `contract:check` compiles the
 canonical JSON Schemas and every operation/request/response reference with
 development-only Ajv, then uses the generator's native
 `--check` to reject drift without rewriting the artifact. Backend CI runs it after
@@ -30,7 +29,8 @@ compatibility export. It is not imported by the running API. Real HTTP contract
 checks use synthetic MongoDB fixtures; [auth verification](../../docs/verification/AUTH-CONTRACTS.md)
 , [teacher QR verification](../../docs/verification/QR-CONTRACTS.md) and
 [lecture verification](../../docs/verification/LECTURE-CONTRACTS.md) and
-[report verification](../../docs/verification/REPORT-CONTRACTS.md) record scope
+[report verification](../../docs/verification/REPORT-CONTRACTS.md) and
+[correction/audit verification](../../docs/verification/CORRECTION-CONTRACTS.md) record scope
 and limitations.
 
 Consumers use type-only relative imports of `components`/`operations`; Node strips
@@ -39,3 +39,5 @@ workspace registration or framework dependency. API installation remains separat
 from web installation. Production installs do not need generation tools.
 
 The report slice passed independent API 294/294, web units 14/14, contract/schema drift, root API/web typecheck and zero-warning lint, with both reviews clear after the historical null-status correction. A fresh production build, all 83/83 production Chromium checks and final source-integrity/resource cleanup checks passed; see [report verification](../../docs/verification/REPORT-CONTRACTS.md). Full Phase 8 remains open.
+
+The correction/audit slice adds two operations, reaching 25 operations over 22 paths while preserving every prior path/component. Focused HTTP/metadata/existing overrides passed 29/29; generation, contract drift and root API/web typecheck passed. Both independent reviews found no blocking issues; optional test-teardown hardening is deferred to the next ID-normalization slice. Independent full API 310/310 and web units 14/14 passed. Independent contract/schema drift, root API/web typecheck, strict lint and a fresh configured-origin production build passed. All **84/84 production Chromium checks** passed, including the new historical audit-date regression, with no retries or failures. Final frozen-source integrity, zero-vulnerability API/web audits and owned-resource cleanup checks passed. The generated audit type includes authorized reason/request/actor fields and optional/null historical timestamps; the UI renders omitted timestamps as Not recorded. Full Phase 8 remains open.

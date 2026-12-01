@@ -416,10 +416,119 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/attendance/lecture/{lectureId}/student/{studentId}/override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Correct an eligible student attendance record
+         * @description Owner teacher only; attendanceOverrides must be enabled. Unsafe trusted exact Origin, non-cross-site and cookie-bound CSRF checks run before parsing/authentication. Authentication, ID validation and teacher role precede the feature flag, which returns 404 before body/controller/ownership checks. Requires an active/completed non-deleted lecture with truthy rosterFrozenAt and student in its frozen roster. IDs accept case-insensitive 24 hex, but the write roster compares studentId to its lowercase stored string case-sensitively; uppercase studentId can return 403, a known current normalization defect rather than an eligibility policy. lectureId casts normally. Strict JSON body only status/reason/expectedRevision; reason is trimmed then checked at 3–1000 JavaScript UTF-16 code units (raw padding accepted), not Unicode code points. expectedRevision is required: null for no record, 0 for an unversioned legacy record, otherwise the reviewed revision. No string coercion; URL-encoded strings cannot supply the required numeric/null semantics. Stale review, native attendance-key duplicate and lecture lifecycle conflicts are 409. Attendance, append-only audit and lecture attendanceRevision commit atomically. New manual rows use TEACHER_OVERRIDE; existing QR_SCAN source/evidence stay intact. Legacy source may be omitted/null. Response revision increments the stored number, including MAX_SAFE_INTEGER to MAX_SAFE_INTEGER+1; no safe-integer guarantee on responses. Body excludes private device/QR evidence, actor and audit reason. Shared write quota 60/account/minute. Global JSON/URL-encoded parsers have 64 KiB limits; malformed JSON 400/oversize 413. Reload and review after conflicts or uncertain outcomes; do not automatically replay.
+         */
+        put: operations["correctAttendance"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/attendance/lecture/{lectureId}/student/{studentId}/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read owner attendance correction history
+         * @description Owner teacher only; safe GET requires no CSRF headers. Accessible with the write feature disabled and for owned soft-deleted lectures. No target existence, role, cohort or roster eligibility check; unlisted/missing student targets can return empty 200. Both IDs cast normally, including uppercase studentId. Full authorized audit projection includes reason, requestId, actorId, resource/record IDs and before/after snapshots, but no device or QR evidence. Historical lean entries may omit/null before, createdAt and snapshot marks. Sort createdAt descending then _id descending, before bounded paging. Only page/limit affect this query; startDate/endDate/subject/class/section are validated by shared reportOptions then ignored; unknown query keys are ignored. Date filters require real YYYY-MM-DD dates, start <= end and at most 366 days; text is at most 100 UTF-16 code units. Page/limit must each serialize to one positive decimal scalar with no leading zeros/sign/whitespace; default 1/10, max 100000/100. Shared read quota 180/account/minute. Supplied GET bodies still pass global JSON/URL-encoded 64 KiB parsers; malformed JSON is 400, oversized body 413.
+         */
+        get: operations["getAttendanceAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AttendanceCorrectionInput: {
+            /** @enum {string} */
+            status: "present" | "absent" | "late";
+            /** @description Authoritative server rule: trim(), then JavaScript UTF-16 .length from 3 through 1000. Raw surrounding padding is accepted. JSON Schema Unicode code-point length keywords would misrepresent this rule and are intentionally omitted. */
+            reason: string;
+            expectedRevision: number | null;
+        };
+        CorrectedAttendance: {
+            id: components["schemas"]["QRObjectId"];
+            /** @enum {string} */
+            status: "present" | "absent" | "late";
+            source?: ("QR_SCAN" | "TEACHER_OVERRIDE") | null;
+            revision: number;
+            /** @description MongoDB Date serialized as a JSON ISO-8601 timestamp. */
+            lastCorrectedAt: string;
+        };
+        AttendanceCorrectionResponse: {
+            /** @constant */
+            success: true;
+            data: {
+                attendance: components["schemas"]["CorrectedAttendance"];
+            };
+        };
+        AttendanceAuditSnapshot: {
+            /** @enum {string} */
+            status: "present" | "absent" | "late";
+            /** @description New snapshots use integer revisions; the historical snapshot model permits any Number. */
+            revision: number;
+            markedBy?: string | null;
+            markedAt?: string | null;
+        };
+        AttendanceAuditEntry: {
+            _id: components["schemas"]["QRObjectId"];
+            attendanceId: components["schemas"]["QRObjectId"];
+            lectureId: components["schemas"]["QRObjectId"];
+            studentId: components["schemas"]["QRObjectId"];
+            actorId: components["schemas"]["QRObjectId"];
+            reason: string;
+            requestId: string;
+            before?: components["schemas"]["AttendanceAuditSnapshot"] | null;
+            after: components["schemas"]["AttendanceAuditSnapshot"];
+            createdAt?: string | null;
+        };
+        AttendanceAuditResponse: {
+            /** @constant */
+            success: true;
+            data: {
+                entries: components["schemas"]["AttendanceAuditEntry"][];
+                pagination: components["schemas"]["LecturePagination"];
+            };
+        };
+        AttendanceCorrectionBadRequest: {
+            /** @constant */
+            success: false;
+            /** @enum {string} */
+            message: "Invalid resource ID" | "Invalid JSON body" | "Provide a status, a reason of 3–1000 characters and the reviewed record revision";
+        };
+        AttendanceCorrectionForbidden: components["schemas"]["AttendanceReportForbidden"] | components["schemas"]["CsrfForbidden"] | {
+            /** @constant */
+            success: false;
+            /** @enum {string} */
+            message: "Student is not in this lecture's eligible roster";
+        };
+        AttendanceCorrectionConflict: {
+            /** @constant */
+            success: false;
+            /** @enum {string} */
+            message: "This lecture has no editable frozen roster" | "Attendance changed. Reload and review the current record before saving" | "Lecture changed. Reload before saving" | "Attendance changed. Reload before saving";
+        };
         AttendanceReportForbidden: components["schemas"]["CorsForbidden"] | {
             /** @constant */
             success: false;
@@ -3050,6 +3159,233 @@ export interface operations {
                         success: false;
                         /** @constant */
                         message: "Error generating attendance report";
+                    } | components["schemas"]["UnexpectedServerError"];
+                };
+            };
+            503: components["responses"]["LectureUnavailableResponse"];
+            504: components["responses"]["RequestTimeoutResponse"];
+        };
+    };
+    correctAttendance: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact configured trusted origin. Sec-Fetch-Site=cross-site is rejected even for a trusted Origin. */
+                Origin: string;
+                /** @description Cookie-bound token returned by GET /api/auth/csrf. Checked before parsing the body or authenticating the account. */
+                "X-CSRF-Token": components["schemas"]["CsrfToken"];
+            };
+            path: {
+                lectureId: components["schemas"]["QRObjectId"];
+                studentId: components["schemas"]["QRObjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceCorrectionInput"];
+            };
+        };
+        responses: {
+            /** @description Saved correction; no audit reason or device/QR evidence */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceCorrectionResponse"];
+                };
+            };
+            /** @description Invalid resource ID, operation input/report filters, or malformed supplied JSON body */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceCorrectionBadRequest"];
+                };
+            };
+            401: components["responses"]["UnauthenticatedResponse"];
+            /** @description Wrong role, owner or frozen-roster eligibility; early CORS lacks privacy headers; unsafe CSRF checks precede parser/authentication */
+            403: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    "X-Robots-Tag"?: "noindex, nofollow";
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceCorrectionForbidden"];
+                };
+            };
+            /** @description Feature disabled or missing lecture */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        /** @enum {string} */
+                        message: "Attendance corrections are not enabled" | "Lecture not found";
+                    };
+                };
+            };
+            /** @description Uneditable lecture, stale review, lifecycle race or attendance natural-key conflict */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceCorrectionConflict"];
+                };
+            };
+            413: components["responses"]["PayloadTooLargeResponse"];
+            /** @description Shared write admission exceeded: 60/account/minute */
+            429: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Retry-After": components["headers"]["RetryAfter"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimited"];
+                };
+            };
+            /** @description Controller fallback has no code/body requestId; unexpected global failures include requestId. Both have X-Request-ID. */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        /** @enum {string} */
+                        message: "Unable to save attendance correction";
+                    } | components["schemas"]["UnexpectedServerError"];
+                };
+            };
+            503: components["responses"]["QRUnavailableResponse"];
+            504: components["responses"]["QRTransactionTimeoutResponse"];
+        };
+    };
+    getAttendanceAudit: {
+        parameters: {
+            query?: {
+                /** @description Serialized as a scalar positive decimal without leading zero, sign, whitespace, fraction or exponent. Default 1. */
+                page?: number;
+                /** @description Serialized as a scalar positive decimal without leading zero, sign, whitespace, fraction or exponent. Default 10. */
+                limit?: number;
+                /** @description Validated by shared reportOptions but ignored by audit retrieval. Valid calendar date, inclusive Asia/Kolkata day. Both bounds allow at most 366 days difference; one-sided ranges are unbounded. Repeated scalars are invalid. */
+                startDate?: string;
+                /** @description Validated by shared reportOptions but ignored by audit retrieval. Valid calendar date, inclusive Asia/Kolkata day. Both bounds allow at most 366 days difference; one-sided ranges are unbounded. Repeated scalars are invalid. */
+                endDate?: string;
+                /** @description Validated by shared reportOptions but ignored by audit retrieval. Case-insensitive literal substring. Untrimmed scalar; empty is ignored. Maximum 100 JavaScript UTF-16 code units (JSON Schema counts code points); repeated values are invalid. */
+                subject?: string;
+                /** @description Validated by shared reportOptions but ignored by audit retrieval. Exact value. Untrimmed scalar; empty is ignored. Maximum 100 JavaScript UTF-16 code units (JSON Schema counts code points); repeated values are invalid. */
+                class?: string;
+                /** @description Validated by shared reportOptions but ignored by audit retrieval. Exact value. Untrimmed scalar; empty is ignored. Maximum 100 JavaScript UTF-16 code units (JSON Schema counts code points); repeated values are invalid. */
+                section?: string;
+            };
+            header?: never;
+            path: {
+                lectureId: components["schemas"]["QRObjectId"];
+                studentId: components["schemas"]["QRObjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized bounded owner audit history */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceAuditResponse"];
+                };
+            };
+            /** @description Invalid resource ID, operation input/report filters, or malformed supplied JSON body */
+            400: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceReportBadRequest"];
+                };
+            };
+            401: components["responses"]["UnauthenticatedResponse"];
+            403: components["responses"]["AttendanceReportForbiddenResponse"];
+            /** @description Missing lecture; owned deleted lectures remain readable */
+            404: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        /** @enum {string} */
+                        message: "Lecture not found";
+                    };
+                };
+            };
+            413: components["responses"]["PayloadTooLargeResponse"];
+            /** @description Shared read admission exceeded: 180/account/minute */
+            429: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    "Retry-After": components["headers"]["RetryAfter"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimited"];
+                };
+            };
+            /** @description Controller fallback has no code/body requestId; unexpected global failures include requestId. Both have X-Request-ID. */
+            500: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    "X-Robots-Tag": components["headers"]["NoRobots"];
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        success: false;
+                        /** @enum {string} */
+                        message: "Unable to load attendance audit";
                     } | components["schemas"]["UnexpectedServerError"];
                 };
             };

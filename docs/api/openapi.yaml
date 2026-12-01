@@ -5,7 +5,7 @@ info:
   description: >-
     Partial public wire contract covering GET /api/attendance/planner and the eight
     existing authentication/browser-session operations and four teacher QR lifecycle
-    operations, six lecture CRUD/list operations and four attendance report GET operations. Attendance marking, retired QR retrieval, corrections and audit operations remain outside this document. MongoDB documents and private identity/evidence fields are not DTOs.
+    operations, six lecture CRUD/list operations, four attendance report GET operations and two correction/audit operations. Attendance marking and retired QR retrieval remain outside this document. MongoDB documents and private identity/evidence fields are not DTOs.
 paths:
   /api/attendance/planner:
     get:
@@ -2099,6 +2099,402 @@ paths:
           $ref: "#/components/responses/LectureUnavailableResponse"
         "504":
           $ref: "#/components/responses/RequestTimeoutResponse"
+  /api/attendance/lecture/{lectureId}/student/{studentId}/override:
+    put:
+      operationId: correctAttendance
+      summary: Correct an eligible student attendance record
+      description: "Owner teacher only; attendanceOverrides must be enabled. Unsafe trusted exact Origin,
+        non-cross-site and cookie-bound CSRF checks run before parsing/authentication. Authentication,
+        ID validation and teacher role precede the feature flag, which returns 404 before
+        body/controller/ownership checks. Requires an active/completed non-deleted lecture with truthy
+        rosterFrozenAt and student in its frozen roster. IDs accept case-insensitive 24 hex, but the
+        write roster compares studentId to its lowercase stored string case-sensitively; uppercase
+        studentId can return 403, a known current normalization defect rather than an eligibility
+        policy. lectureId casts normally. Strict JSON body only status/reason/expectedRevision; reason
+        is trimmed then checked at 3–1000 JavaScript UTF-16 code units (raw padding accepted), not
+        Unicode code points. expectedRevision is required: null for no record, 0 for an unversioned
+        legacy record, otherwise the reviewed revision. No string coercion; URL-encoded strings cannot
+        supply the required numeric/null semantics. Stale review, native attendance-key duplicate and
+        lecture lifecycle conflicts are 409. Attendance, append-only audit and lecture
+        attendanceRevision commit atomically. New manual rows use TEACHER_OVERRIDE; existing QR_SCAN
+        source/evidence stay intact. Legacy source may be omitted/null. Response revision increments
+        the stored number, including MAX_SAFE_INTEGER to MAX_SAFE_INTEGER+1; no safe-integer guarantee
+        on responses. Body excludes private device/QR evidence, actor and audit reason. Shared write
+        quota 60/account/minute. Global JSON/URL-encoded parsers have 64 KiB limits; malformed JSON
+        400/oversize 413. Reload and review after conflicts or uncertain outcomes; do not
+        automatically replay."
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: lectureId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/QRObjectId"
+        - name: studentId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/QRObjectId"
+        - name: Origin
+          in: header
+          required: true
+          description: Exact configured trusted origin. Sec-Fetch-Site=cross-site is rejected even for a
+            trusted Origin.
+          schema:
+            type: string
+        - name: X-CSRF-Token
+          in: header
+          required: true
+          description: Cookie-bound token returned by GET /api/auth/csrf. Checked before parsing the body or
+            authenticating the account.
+          schema:
+            $ref: "#/components/schemas/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AttendanceCorrectionInput"
+      responses:
+        "200":
+          description: Saved correction; no audit reason or device/QR evidence
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttendanceCorrectionResponse"
+        "400":
+          description: Invalid resource ID, operation input/report filters, or malformed supplied JSON body
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttendanceCorrectionBadRequest"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          description: Wrong role, owner or frozen-roster eligibility; early CORS lacks privacy headers;
+            unsafe CSRF checks precede parser/authentication
+          headers:
+            Cache-Control:
+              required: false
+              schema:
+                type: string
+                const: no-store
+            X-Robots-Tag:
+              required: false
+              schema:
+                type: string
+                const: noindex, nofollow
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttendanceCorrectionForbidden"
+        "404":
+          description: Feature disabled or missing lecture
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - success
+                  - message
+                properties:
+                  success:
+                    type: boolean
+                    const: false
+                  message:
+                    type: string
+                    enum:
+                      - Attendance corrections are not enabled
+                      - Lecture not found
+        "409":
+          description: Uneditable lecture, stale review, lifecycle race or attendance natural-key conflict
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttendanceCorrectionConflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          description: "Shared write admission exceeded: 60/account/minute"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RateLimited"
+        "500":
+          description: Controller fallback has no code/body requestId; unexpected global failures include
+            requestId. Both have X-Request-ID.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required:
+                      - success
+                      - message
+                    properties:
+                      success:
+                        type: boolean
+                        const: false
+                      message:
+                        type: string
+                        enum:
+                          - Unable to save attendance correction
+                  - $ref: "#/components/schemas/UnexpectedServerError"
+        "503":
+          $ref: "#/components/responses/QRUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/QRTransactionTimeoutResponse"
+  /api/attendance/lecture/{lectureId}/student/{studentId}/audit:
+    get:
+      operationId: getAttendanceAudit
+      summary: Read owner attendance correction history
+      description: Owner teacher only; safe GET requires no CSRF headers. Accessible with the write
+        feature disabled and for owned soft-deleted lectures. No target existence, role, cohort or
+        roster eligibility check; unlisted/missing student targets can return empty 200. Both IDs cast
+        normally, including uppercase studentId. Full authorized audit projection includes reason,
+        requestId, actorId, resource/record IDs and before/after snapshots, but no device or QR
+        evidence. Historical lean entries may omit/null before, createdAt and snapshot marks. Sort
+        createdAt descending then _id descending, before bounded paging. Only page/limit affect this
+        query; startDate/endDate/subject/class/section are validated by shared reportOptions then
+        ignored; unknown query keys are ignored. Date filters require real YYYY-MM-DD dates, start <=
+        end and at most 366 days; text is at most 100 UTF-16 code units. Page/limit must each
+        serialize to one positive decimal scalar with no leading zeros/sign/whitespace; default 1/10,
+        max 100000/100. Shared read quota 180/account/minute. Supplied GET bodies still pass global
+        JSON/URL-encoded 64 KiB parsers; malformed JSON is 400, oversized body 413.
+      security:
+        - productionSession: []
+        - developmentSession: []
+      parameters:
+        - name: lectureId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/QRObjectId"
+        - name: studentId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/QRObjectId"
+        - name: page
+          in: query
+          required: false
+          description: Serialized as a scalar positive decimal without leading zero, sign, whitespace,
+            fraction or exponent. Default 1.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100000
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          description: Serialized as a scalar positive decimal without leading zero, sign, whitespace,
+            fraction or exponent. Default 10.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: startDate
+          in: query
+          required: false
+          description: Validated by shared reportOptions but ignored by audit retrieval. Valid calendar date,
+            inclusive Asia/Kolkata day. Both bounds allow at most 366 days difference; one-sided
+            ranges are unbounded. Repeated scalars are invalid.
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+        - name: endDate
+          in: query
+          required: false
+          description: Validated by shared reportOptions but ignored by audit retrieval. Valid calendar date,
+            inclusive Asia/Kolkata day. Both bounds allow at most 366 days difference; one-sided
+            ranges are unbounded. Repeated scalars are invalid.
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+        - name: subject
+          in: query
+          required: false
+          description: Validated by shared reportOptions but ignored by audit retrieval. Case-insensitive
+            literal substring. Untrimmed scalar; empty is ignored. Maximum 100 JavaScript UTF-16 code
+            units (JSON Schema counts code points); repeated values are invalid.
+          schema:
+            type: string
+            maxLength: 100
+        - name: class
+          in: query
+          required: false
+          description: Validated by shared reportOptions but ignored by audit retrieval. Exact value.
+            Untrimmed scalar; empty is ignored. Maximum 100 JavaScript UTF-16 code units (JSON Schema
+            counts code points); repeated values are invalid.
+          schema:
+            type: string
+            maxLength: 100
+        - name: section
+          in: query
+          required: false
+          description: Validated by shared reportOptions but ignored by audit retrieval. Exact value.
+            Untrimmed scalar; empty is ignored. Maximum 100 JavaScript UTF-16 code units (JSON Schema
+            counts code points); repeated values are invalid.
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: Authorized bounded owner audit history
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttendanceAuditResponse"
+        "400":
+          description: Invalid resource ID, operation input/report filters, or malformed supplied JSON body
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttendanceReportBadRequest"
+        "401":
+          $ref: "#/components/responses/UnauthenticatedResponse"
+        "403":
+          $ref: "#/components/responses/AttendanceReportForbiddenResponse"
+        "404":
+          description: Missing lecture; owned deleted lectures remain readable
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - success
+                  - message
+                properties:
+                  success:
+                    type: boolean
+                    const: false
+                  message:
+                    type: string
+                    enum:
+                      - Lecture not found
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          description: "Shared read admission exceeded: 180/account/minute"
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RateLimited"
+        "500":
+          description: Controller fallback has no code/body requestId; unexpected global failures include
+            requestId. Both have X-Request-ID.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/NoStore"
+            X-Robots-Tag:
+              $ref: "#/components/headers/NoRobots"
+            X-Request-ID:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required:
+                      - success
+                      - message
+                    properties:
+                      success:
+                        type: boolean
+                        const: false
+                      message:
+                        type: string
+                        enum:
+                          - Unable to load attendance audit
+                  - $ref: "#/components/schemas/UnexpectedServerError"
+        "503":
+          $ref: "#/components/responses/LectureUnavailableResponse"
+        "504":
+          $ref: "#/components/responses/RequestTimeoutResponse"
 components:
   securitySchemes:
     productionSession:
@@ -2716,6 +3112,215 @@ components:
           schema:
             $ref: "#/components/schemas/AttendanceReportForbidden"
   schemas:
+    AttendanceCorrectionInput:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - reason
+        - expectedRevision
+      properties:
+        status:
+          type: string
+          enum:
+            - present
+            - absent
+            - late
+        reason:
+          type: string
+          description: "Authoritative server rule: trim(), then JavaScript UTF-16 .length from 3 through 1000.
+            Raw surrounding padding is accepted. JSON Schema Unicode code-point length keywords would
+            misrepresent this rule and are intentionally omitted."
+        expectedRevision:
+          anyOf:
+            - type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            - type: "null"
+    CorrectedAttendance:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - status
+        - revision
+        - lastCorrectedAt
+      properties:
+        id:
+          $ref: "#/components/schemas/QRObjectId"
+        status:
+          type: string
+          enum:
+            - present
+            - absent
+            - late
+        source:
+          anyOf:
+            - type: string
+              enum:
+                - QR_SCAN
+                - TEACHER_OVERRIDE
+            - type: "null"
+        revision:
+          type: integer
+          minimum: 0
+        lastCorrectedAt:
+          type: string
+          description: MongoDB Date serialized as a JSON ISO-8601 timestamp.
+    AttendanceCorrectionResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required:
+            - attendance
+          properties:
+            attendance:
+              $ref: "#/components/schemas/CorrectedAttendance"
+    AttendanceAuditSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - revision
+      properties:
+        status:
+          type: string
+          enum:
+            - present
+            - absent
+            - late
+        revision:
+          type: number
+          description: New snapshots use integer revisions; the historical snapshot model permits any Number.
+        markedBy:
+          anyOf:
+            - type: string
+            - type: "null"
+        markedAt:
+          anyOf:
+            - type: string
+              description: MongoDB Date serialized as a JSON ISO-8601 timestamp.
+            - type: "null"
+    AttendanceAuditEntry:
+      type: object
+      additionalProperties: false
+      required:
+        - _id
+        - attendanceId
+        - lectureId
+        - studentId
+        - actorId
+        - reason
+        - requestId
+        - after
+      properties:
+        _id:
+          $ref: "#/components/schemas/QRObjectId"
+        attendanceId:
+          $ref: "#/components/schemas/QRObjectId"
+        lectureId:
+          $ref: "#/components/schemas/QRObjectId"
+        studentId:
+          $ref: "#/components/schemas/QRObjectId"
+        actorId:
+          $ref: "#/components/schemas/QRObjectId"
+        reason:
+          type: string
+        requestId:
+          type: string
+        before:
+          anyOf:
+            - $ref: "#/components/schemas/AttendanceAuditSnapshot"
+            - type: "null"
+        after:
+          $ref: "#/components/schemas/AttendanceAuditSnapshot"
+        createdAt:
+          anyOf:
+            - type: string
+              description: MongoDB Date serialized as a JSON ISO-8601 timestamp.
+            - type: "null"
+    AttendanceAuditResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required:
+            - entries
+            - pagination
+          properties:
+            entries:
+              type: array
+              items:
+                $ref: "#/components/schemas/AttendanceAuditEntry"
+            pagination:
+              $ref: "#/components/schemas/LecturePagination"
+    AttendanceCorrectionBadRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - message
+      properties:
+        success:
+          type: boolean
+          const: false
+        message:
+          type: string
+          enum:
+            - Invalid resource ID
+            - Invalid JSON body
+            - Provide a status, a reason of 3–1000 characters and the reviewed record revision
+    AttendanceCorrectionForbidden:
+      oneOf:
+        - $ref: "#/components/schemas/AttendanceReportForbidden"
+        - $ref: "#/components/schemas/CsrfForbidden"
+        - type: object
+          additionalProperties: false
+          required:
+            - success
+            - message
+          properties:
+            success:
+              type: boolean
+              const: false
+            message:
+              type: string
+              enum:
+                - Student is not in this lecture's eligible roster
+    AttendanceCorrectionConflict:
+      type: object
+      additionalProperties: false
+      required:
+        - success
+        - message
+      properties:
+        success:
+          type: boolean
+          const: false
+        message:
+          type: string
+          enum:
+            - This lecture has no editable frozen roster
+            - Attendance changed. Reload and review the current record before saving
+            - Lecture changed. Reload before saving
+            - Attendance changed. Reload before saving
     AttendanceReportForbidden:
       oneOf:
         - $ref: '#/components/schemas/CorsForbidden'

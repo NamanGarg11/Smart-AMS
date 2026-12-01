@@ -4,17 +4,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { attendanceApi } from '@/lib/api';
 import { getErrorMessage } from '@/lib/errors';
 
-import type { LectureRosterRow } from '@/types';
+import type { AttendanceAuditEntry, LectureRosterRow } from '@/types';
 
 export type EditableAttendance = Pick<LectureRosterRow, 'student' | 'status' | 'revision'>;
-interface AuditEntry {
-  _id: string;
-  reason: string;
-  actorId: string;
-  createdAt: string;
-  before: { status: string; revision: number } | null;
-  after: { status: string; revision: number };
-}
 interface Props {
   lectureId: string;
   record: EditableAttendance;
@@ -34,7 +26,7 @@ export function AttendanceChanges({ lectureId, record, mode, onClose, onReload, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [reloadRequired, setReloadRequired] = useState(false);
-  const [entries, setEntries] = useState<AuditEntry[]>([]);
+  const [entries, setEntries] = useState<AttendanceAuditEntry[]>([]);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(0);
   const [retry, setRetry] = useState(0);
@@ -122,7 +114,7 @@ export function AttendanceChanges({ lectureId, record, mode, onClose, onReload, 
         {entries.map(entry => <li key={entry._id} className="rounded-md border border-gray-200 p-3">
           <p className="font-medium">{entry.before?.status || 'No record'} → {entry.after.status}</p>
           <p className="mt-1 whitespace-pre-wrap break-words text-sm">{entry.reason}</p>
-          <p className="mt-1 text-sm text-gray-600">{new Date(entry.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST · Teacher ID: {entry.actorId}</p>
+          <p className="mt-1 text-sm text-gray-600">{entry.createdAt ? `${new Date(entry.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST` : 'Not recorded'} · Teacher ID: {entry.actorId}</p>
         </li>)}
       </ol>}
       {pages > 1 && <div className="mt-4 flex items-center gap-3 text-sm">
