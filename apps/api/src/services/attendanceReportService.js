@@ -1,3 +1,4 @@
+import { attendanceOverridesEnabled } from '../config/features.js';
 import { Attendance, Lecture, User } from '../models/index.js';
 import SessionEvidence from '../models/SessionEvidence.js';
 import AttendanceAudit from '../models/AttendanceAudit.js';
@@ -32,7 +33,7 @@ export async function teacherAttendanceReport({ actor, query }) {
   return teacherReport(actor, query);
 }
 
-export async function lectureAttendanceReport({ actorId, lectureId, attendanceOverrides }) {
+export async function lectureAttendanceReport({ actorId, lectureId, attendanceOverrides, features = { attendanceOverrides } }) {
   const lecture = await Lecture.findById(lectureId);
   if (!lecture) throw rejected(404, 'Lecture not found');
   if (!lecture.teacherId.equals(actorId)) throw rejected(403, 'Access denied');
@@ -61,8 +62,7 @@ export async function lectureAttendanceReport({ actorId, lectureId, attendanceOv
   return {
     lecture: { id: lecture._id, lectureName: lecture.lectureName, subject: lecture.subject, class: lecture.class,
       section: lecture.section, date: lecture.date, startTime: lecture.startTime, endTime: lecture.endTime, deletedAt: lecture.deletedAt },
-    attendance, statistics, features: { attendanceOverridesEnabled: attendanceOverrides && known &&
-      !lecture.deletedAt && ['active', 'completed'].includes(lecture.status) }, coverage: { roster: known ? 'frozen' : 'unknown',
+    attendance, statistics, features: { attendanceOverridesEnabled: attendanceOverridesEnabled(features, lecture) }, coverage: { roster: known ? 'frozen' : 'unknown',
       unexpectedAttendanceRows: records.filter(row => !eligible.has(row.studentId.toString())).length,
       boundaryReviewCount: attendance.filter(row => row.boundaryReview === 'needs_review').length },
   };

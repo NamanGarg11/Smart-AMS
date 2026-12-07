@@ -48,7 +48,7 @@ export const getStudentAttendance = async (req, res) => {
 export const getLectureAttendance = async (req, res) => {
   try {
     const data = await lectureAttendanceReport({ actorId: req.user._id, lectureId: req.params.lectureId,
-      attendanceOverrides: req.app.locals.features.attendanceOverrides });
+      features: req.app.locals.features });
     res.set('Cache-Control', 'no-store').json({ success: true, data });
 
   } catch (error) {

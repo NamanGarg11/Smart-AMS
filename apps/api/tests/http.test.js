@@ -98,3 +98,15 @@ test('unavailable API responses remain private and explicitly opt out of indexin
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow');
 });
+
+test('API responses include browser security policy even when readiness or CORS rejects them', async () => {
+  for (const [path, headers] of [['/api/auth/profile', {}], ['/health/live', {}],
+    ['/api/auth/profile', { Origin: 'https://untrusted.example.com' }]]) {
+    const { response } = await request({}, headers, 'GET', path);
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(response.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+    assert.equal(response.headers.get('content-security-policy'), "frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
+    assert.equal(response.headers.get('permissions-policy'), 'camera=(self), microphone=(), geolocation=()');
+    assert.equal(response.headers.get('strict-transport-security'), null);
+  }
+});

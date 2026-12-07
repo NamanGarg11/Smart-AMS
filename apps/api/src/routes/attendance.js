@@ -1,3 +1,4 @@
+import { trackWork } from '../middleware/workAdmission.js';
 import express from 'express';
 import {
   markAttendance,
@@ -39,33 +40,33 @@ const validateAttendanceMarking = [
 // @route   POST /api/attendance/mark
 // @desc    Mark attendance by scanning QR code
 // @access  Private (Students only)
-router.post('/mark', authorizeRole('student'), validateAttendanceMarking, markAttendance);
-router.get('/planner', authorizeRole('student'), getAttendancePlanner);
+router.post('/mark', authorizeRole('student'), validateAttendanceMarking, trackWork(markAttendance));
+router.get('/planner', authorizeRole('student'), trackWork(getAttendancePlanner));
 
 // @route   GET /api/attendance/student
 // @desc    Get current student's attendance
 // @access  Private (Students only)
-router.get('/student', authorizeRole('student'), getStudentAttendance);
+router.get('/student', authorizeRole('student'), trackWork(getStudentAttendance));
 
 // @route   GET /api/attendance/student/:studentId
 // @desc    Get specific student's attendance (for teachers)
 // @access  Private (Teachers only)
-router.get('/student/:studentId', authorizeRole('teacher'), getStudentAttendance);
+router.get('/student/:studentId', authorizeRole('teacher'), trackWork(getStudentAttendance));
 
 // @route   GET /api/attendance/lecture/:lectureId
 // @desc    Get attendance for a specific lecture
 // @access  Private (Teachers only)
-router.get('/lecture/:lectureId', authorizeRole('teacher'), getLectureAttendance);
+router.get('/lecture/:lectureId', authorizeRole('teacher'), trackWork(getLectureAttendance));
 router.put('/lecture/:lectureId/student/:studentId/override', authorizeRole('teacher'), (req, res, next) => {
   if (!req.app.locals.features.attendanceOverrides) return res.status(404).json({ success: false, message: 'Attendance corrections are not enabled' });
   next();
-}, overrideAttendance);
-router.get('/lecture/:lectureId/student/:studentId/audit', authorizeRole('teacher'), getAttendanceAudit);
+}, trackWork(overrideAttendance));
+router.get('/lecture/:lectureId/student/:studentId/audit', authorizeRole('teacher'), trackWork(getAttendanceAudit));
 
 // @route   GET /api/attendance/report
 // @desc    Get attendance report for teacher
 // @access  Private (Teachers only)
-router.get('/report', authorizeRole('teacher'), getAttendanceReport);
+router.get('/report', authorizeRole('teacher'), trackWork(getAttendanceReport));
 
 // @route   GET /api/attendance/qr/:sessionId
 // @desc    Retired student token retrieval (approved Q4 policy)

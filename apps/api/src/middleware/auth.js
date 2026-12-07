@@ -1,3 +1,4 @@
+import { trackWork } from './workAdmission.js';
 import { logFailure, sendServerFailure } from '../utils/errors.js';
 import { User } from '../models/index.js';
 import AuthSession from '../models/AuthSession.js';
@@ -5,7 +6,7 @@ import { readSession, credentialTag, touchSession } from '../utils/browserSessio
 import { limitAuthenticatedRequest } from './requestLimits.js';
 
 // Compatibility export name; bearer/JWT verification has been retired.
-export const authenticateToken = async (req, res, next) => {
+export const authenticateToken = trackWork(async (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   try {
     const context = await readSession(req);
@@ -25,7 +26,7 @@ export const authenticateToken = async (req, res, next) => {
     logFailure(req, 'Session authority unavailable', error);
     res.status(503).json({ success: false, message: 'Session service temporarily unavailable' });
   }
-};
+});
 
 // Keep your other middleware functions unchanged...
 export const authorizeRole = (...roles) => {

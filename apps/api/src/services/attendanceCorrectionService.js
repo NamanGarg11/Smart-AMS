@@ -1,3 +1,4 @@
+import { attendanceOverridesEnabled } from '../config/features.js';
 import { Attendance, Lecture } from '../models/index.js';
 import AttendanceAudit from '../models/AttendanceAudit.js';
 import { runTransaction } from '../utils/transactions.js';
@@ -16,7 +17,7 @@ function input(body) {
   return { ...body, reason: body.reason.trim() };
 }
 
-export async function correctAttendance({ actorId, lectureId, studentId, submittedBody, requestId }) {
+export async function correctAttendance({ actorId, lectureId, studentId, submittedBody, requestId, features }) {
   const { status, reason, expectedRevision } = input(submittedBody);
   return runTransaction(Attendance.db, async session => {
     const lecture = await Lecture.findById(lectureId).session(session);
@@ -25,6 +26,7 @@ export async function correctAttendance({ actorId, lectureId, studentId, submitt
     if (lecture.deletedAt || !['active', 'completed'].includes(lecture.status) || !lecture.rosterFrozenAt) {
       throw fail(409, 'This lecture has no editable frozen roster');
     }
+    if (!attendanceOverridesEnabled(features, lecture)) throw fail(404, 'Attendance corrections are not enabled');
     const student = lecture.roster.find(student => student.studentId.equals(studentId));
     if (!student) throw fail(403, 'Student is not in this lecture\'s eligible roster');
     const key = { lectureId: lecture._id, studentId: student.studentId };

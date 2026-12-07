@@ -6,7 +6,7 @@ import { sendTransactionFailure } from '../utils/transactions.js';
 export async function overrideAttendance(req, res) {
   try {
     const row = await correctAttendance({ actorId: req.user._id, lectureId: req.params.lectureId,
-      studentId: req.params.studentId, submittedBody: req.body, requestId: req.id });
+      studentId: req.params.studentId, submittedBody: req.body, requestId: req.id, features: req.app.locals.features });
     res.set('Cache-Control', 'no-store').json({ success: true, data: { attendance: row } });
   } catch (error) {
     if (sendTransactionFailure(res, error)) return;

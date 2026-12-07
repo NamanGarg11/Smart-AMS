@@ -9,6 +9,8 @@ import attendanceRoutes from './routes/attendance.js';
 import qrRoutes from './routes/qr.js';
 import { requestBudget } from './utils/requestBudget.js';
 import { sendServerFailure } from './utils/errors.js';
+import { configureFeatures } from './config/features.js';
+import { createWorkAdmission, trackWork } from './middleware/workAdmission.js';
 
 export function createApp(env = process.env) {
   const app = express();
@@ -16,10 +18,17 @@ export function createApp(env = process.env) {
   if (!Number.isInteger(budgetMs) || budgetMs < 100 || budgetMs > 8000) {
     throw new Error('API_REQUEST_TIMEOUT_MS must be an integer between 100 and 8000');
   }
-  app.locals.features = { attendanceOverrides: env.ATTENDANCE_OVERRIDES_ENABLED === 'true' };
+  app.locals.features = configureFeatures(env);
+  const admitWork = createWorkAdmission(env);
   app.use((req, res, next) => {
     req.id = randomUUID();
-    res.set('X-Request-ID', req.id);
+    res.set({
+      'X-Request-ID': req.id,
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Content-Security-Policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+      'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()',
+    });
     next();
   });
   app.locals.draining = false;
@@ -68,8 +77,9 @@ export function createApp(env = process.env) {
     res.set({ 'Cache-Control': 'no-store', 'Retry-After': '1' })
       .status(503).json({ success: false, message: 'Service temporarily unavailable' });
   });
+  app.use('/api', admitWork);
   app.use('/api', requestBudget(budgetMs));
-  app.use('/api', protectCsrf);
+  app.use('/api', trackWork(protectCsrf));
   app.use(express.json({ limit: '64kb' }));
   app.use(express.urlencoded({ extended: true, limit: '64kb' }));
   app.use('/api/auth', authRoutes);

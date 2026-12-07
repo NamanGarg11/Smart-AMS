@@ -51,7 +51,7 @@ describe('attendance correction service with owned MongoDB and no HTTP server', 
     status: 'completed', rosterFrozenAt: new Date(), roster: [{ studentId: student._id, name: student.name,
       employeeId: student.employeeId, email: student.email }], ...changes });
   const correct = (row, submittedBody = body(), changes = {}) => correctAttendance({ actorId: teacher._id,
-    lectureId: row._id, studentId: student._id, submittedBody, requestId: 'synthetic-correction-request', ...changes });
+    lectureId: row._id, studentId: student._id, submittedBody, requestId: 'synthetic-correction-request', features: { attendanceOverrides: true }, ...changes });
   const scan = row => Attendance.create({ studentId: student._id, studentName: student.name,
     studentEmployeeId: student.employeeId, lectureId: row._id, lectureName: row.lectureName, class: row.class,
     section: row.section, teacherId: row.teacherId, teacherName: row.teacherName, status: 'present',
