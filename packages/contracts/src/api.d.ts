@@ -54,8 +54,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Register a student and rotate the session
-         * @description Requires the environment session cookie (anonymous permitted only for login/registration), trusted Origin, non-cross-site request and matching X-CSRF-Token before body parsing/authentication. role accepts teacher or student during validation; valid teacher requests return 403 because accounts are institution-managed. Student registration rotates/revokes the previous context atomically and returns 201. Unknown keys are ignored.
+         * Register a student or invited teacher and rotate the session
+         * @description Requires the environment session cookie (anonymous permitted only for login/registration), trusted Origin, non-cross-site request and matching X-CSRF-Token before body parsing/authentication. role accepts teacher or student during validation; valid teacher requests require TEACHER_INVITES_ENABLED and an unexpired one-time inviteToken scoped to the normalized email, employeeId and department. Missing, invalid, expired, replayed, mismatched or quota-limited teacher invitations return the same policy 403. Student registration is unchanged. Account creation, invitation consumption and previous-session rotation are atomic and return 201. Unknown keys are ignored.
          */
         post: operations["registerUser"];
         delete?: never;
@@ -855,7 +855,7 @@ export interface components {
             role: "teacher";
         };
         PublicUser: components["schemas"]["StudentUser"] | components["schemas"]["TeacherUser"];
-        /** @description Raw request object; whitespace-aware patterns bound trimmed values. Unknown keys are ignored. Valid teacher requests pass validation but return policy 403; public UI registration remains student-only. String limits describe validator bounds; Unicode counting and UTF-8 password byte limits remain server-enforced. */
+        /** @description Raw request object; whitespace-aware patterns bound trimmed values. Unknown keys are ignored. Teacher activation additionally requires the invitation feature flag and a matching unexpired one-time token. The public UI remains student-only without an invitation fragment. String limits describe validator bounds; Unicode counting and UTF-8 password byte limits remain server-enforced. */
         RegistrationInput: ({
             /** @description Trimmed length 2..50; ASCII letters and whitespace only. Raw leading/trailing whitespace is accepted. */
             name: string;
@@ -865,6 +865,8 @@ export interface components {
             employeeId: string;
             /** @description At least six characters with uppercase/lowercase ASCII letters and a digit; maximum 72 UTF-8 bytes (not expressible as JSON Schema maxLength). Never trimmed. Server validator counts UTF-16/codepoint details independently. */
             password: string;
+            /** @description Optional one-time teacher invitation token. Only accepted with the institution-managed teacher flow; invalid values return generic policy 403. */
+            inviteToken?: string;
             /** @constant */
             role: "student";
             /** @description Trimmed length 2..50. Raw leading/trailing whitespace is accepted. */
@@ -884,6 +886,8 @@ export interface components {
             employeeId: string;
             /** @description At least six characters with uppercase/lowercase ASCII letters and a digit; maximum 72 UTF-8 bytes (not expressible as JSON Schema maxLength). Never trimmed. Server validator counts UTF-16/codepoint details independently. */
             password: string;
+            /** @description Optional one-time teacher invitation token. Only accepted with the institution-managed teacher flow; invalid values return generic policy 403. */
+            inviteToken?: string;
             /** @constant */
             role: "teacher";
             /** @description Trimmed length 2..50. Raw leading/trailing whitespace is accepted. */
@@ -2129,7 +2133,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Register a student and rotate the session */
+            /** @description Register a student or invited teacher and rotate the session */
             201: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];

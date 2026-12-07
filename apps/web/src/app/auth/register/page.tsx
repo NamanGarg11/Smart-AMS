@@ -7,18 +7,51 @@ import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 
 export default function RegisterPage() {
-  const [formData, setFormData] = useState<RegistrationInput & { confirmPassword: string }>({
+  const [formData, setFormData] = useState({
     name: '',
     email: '',
     employeeId: '',
     password: '',
     confirmPassword: '',
-    role: 'student',
+    role: 'student' as 'student' | 'teacher',
     department: '',
     class: '',
     section: ''
   });
   const [isLoading, setIsLoading] = useState(false);
+  const inviteToken = useRef<string | null>(null);
+  const fragmentRead = useRef(false);
+  const [invitedTeacher, setInvitedTeacher] = useState(false);
+  useEffect(() => {
+    if (fragmentRead.current) return;
+    fragmentRead.current = true;
+    const fragment = window.location.hash;
+    // Fragments never reach the server. Remove the secret from the current
+    // history entry immediately and retain it only for this mounted form.
+    if (fragment) {
+      // The router can also copy the URL into history state. Preserve its
+      // structure (including non-JSON values/cycles) while clearing strings.
+      const seen = new WeakSet<object>();
+      const clearFragment = (value: unknown): unknown => {
+        if (typeof value === 'string') return value.replaceAll(fragment, '');
+        if (value && typeof value === 'object' && !seen.has(value)) {
+          seen.add(value);
+          for (const key of Object.keys(value)) {
+            const fields = value as Record<string, unknown>;
+            fields[key] = clearFragment(fields[key]);
+          }
+        }
+        return value;
+      };
+      window.history.replaceState(clearFragment(structuredClone(window.history.state)), '', window.location.pathname + window.location.search);
+    }
+    const match = /^#invite=([A-Za-z0-9_-]{43})$/.exec(fragment);
+    if (match) {
+      inviteToken.current = match[1];
+      setInvitedTeacher(true);
+      setFormData(current => ({ ...current, role: 'teacher' }));
+    }
+  }, []);
   const { register, authError } = useAuth();
   const submitting = useRef(false);
   const [validationError, setValidationError] = useState('');
@@ -63,13 +96,16 @@ export default function RegisterPage() {
       department: formData.department
     };
 
-    const registration: RegistrationInput = formData.role === 'student'
-      ? { ...userData, role: formData.role, class: formData.class, section: formData.section }
-      : { ...userData, role: formData.role };
+    const registration: RegistrationInput = invitedTeacher && inviteToken.current
+      ? { ...userData, role: 'teacher', inviteToken: inviteToken.current }
+      : { ...userData, role: 'student', class: formData.class, section: formData.section };
 
     try {
       const success = await register(registration);
-      if (success) router.replace(success.role === 'teacher' ? '/teacher/dashboard' : '/student/dashboard');
+      if (success) {
+        inviteToken.current = null;
+        router.replace(success.role === 'teacher' ? '/teacher/dashboard' : '/student/dashboard');
+      }
     } finally { submitting.current = false; setIsLoading(false); }
   };
 
@@ -77,33 +113,38 @@ export default function RegisterPage() {
     <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <h1 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
-          Create your account
+          {invitedTeacher ? 'Activate your teacher account' : 'Create your account'}
         </h1>
         <p className="mt-2 text-center text-sm text-gray-600">
-          Students can register here. Teachers: contact your institution for an account.
+          {invitedTeacher ? 'Use the email, teacher ID and department your institution invited.' :
+            'Students can register here. Teachers: contact your institution for an account.'}
         </p>
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-4 shadow sm:rounded-lg sm:px-10">
           <form onSubmit={handleSubmit} aria-busy={isLoading} aria-describedby={error ? 'register-error' : undefined} className="space-y-6">
+            {invitedTeacher && <p className="rounded-md border border-blue-300 bg-blue-50 p-3 text-sm text-blue-950">
+              Invitations expire and can be used once. If activation fails, check whether you can <Link href="/auth/login" className="underline">sign in</Link> before explicitly retrying.
+              Contact your institution for a replacement if this invitation has expired or was used. Reloading clears the invitation from this form; reopen the original link to try again.
+            </p>}
             {error && <div id="register-error" ref={errorRef} tabIndex={-1} role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">
               {error}{!validationError && ' Registration may have completed. Try signing in to check your account before explicitly retrying.'}
             </div>}
             {isLoading && <p role="status" className="text-sm text-gray-700">Creating account… Please wait for confirmation.</p>}
-            <div>
+            {!invitedTeacher && <div>
               <label htmlFor="register-role" className="block text-sm font-medium text-gray-700">Role</label>
               <select
                 id="register-role"
                 name="role"
                 value={formData.role}
                 onChange={handleChange}
-                className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white text-gray-900 focus:outline-none focus:ring-blue-500 focus:border-blue-500"
               >
                 <option value="student">Student</option>
                 <option value="teacher" disabled>Teacher — institution-managed</option>
               </select>
-            </div>
+            </div>}
 
             <div>
               <label htmlFor="register-name" className="block text-sm font-medium text-gray-700">Full Name</label>

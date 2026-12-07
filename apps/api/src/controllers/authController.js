@@ -2,7 +2,8 @@ import { logFailure } from '../utils/errors.js';
 import { csrfFor, readSession, issueSession, sessionCookie, clearSessionCookie, limitAuthAttempt } from '../utils/browserSessions.js';
 import { admitRequest } from '../utils/requestQuota.js';
 import { sendTransactionFailure } from '../utils/transactions.js';
-import { requireStudentRegistration, registerAccount, loginAccount, logoutAccount, logoutAllAccounts, listAccountSessions, revokeAccountSession } from '../services/authService.js';
+import { registerAccount, loginAccount, logoutAccount, logoutAllAccounts, listAccountSessions, revokeAccountSession } from '../services/authService.js';
+import { requireRegistrationAllowed, teacherInvitationDenied } from '../services/teacherInvitationService.js';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const userDTO = user => ({ id: user._id, name: user.name, email: user.email, employeeId: user.employeeId,
@@ -44,9 +45,14 @@ export async function getCsrf(req, res) {
 
 export async function registerUser(req, res) {
   try {
-    requireStudentRegistration(req.body.role);
-    await limitAuthAttempt(req, 'register', req.body.email);
-    const result = await registerAccount({ body: req.body, previousSession: req.browserSession });
+    const teacherInvitesEnabled = req.app.locals.features.teacherInvites;
+    requireRegistrationAllowed(req.body, teacherInvitesEnabled);
+    try { await limitAuthAttempt(req, 'register', req.body.email); }
+    catch (error) {
+      if (req.body.role === 'teacher' && error.status === 429) throw teacherInvitationDenied();
+      throw error;
+    }
+    const result = await registerAccount({ body: req.body, previousSession: req.browserSession, teacherInvitesEnabled });
     signedIn(req, res, result.user, result.issued, 201);
   } catch (error) { errorResponse(req, res, error); }
 }

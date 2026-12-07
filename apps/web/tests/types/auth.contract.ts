@@ -11,3 +11,5 @@ export type RegistrationRequiresStudentClass = Assert<undefined extends Extract<
 export type ProfileUsesCanonicalUser = Assert<Equal<Awaited<ReturnType<typeof authApi.getProfile>>['data']['data']['user'], User>>;
 export type SessionUsesCanonicalRow = Assert<Equal<Awaited<ReturnType<typeof authApi.getSessions>>['data']['data']['sessions'][number], PublicSession>>;
 export type RegistrationUsesCanonicalInput = Assert<Equal<Parameters<typeof authApi.register>[0], components['schemas']['RegistrationInput']>>;
+
+export type TeacherInvitationIsOptional = Assert<undefined extends Extract<RegistrationInput, { role: 'teacher' }>['inviteToken'] ? true : false>;

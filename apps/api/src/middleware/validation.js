@@ -70,6 +70,9 @@ export const validateUserRegistration = [
     .isLength({ min: 2, max: 50 })
     .withMessage('Department must be between 2 and 50 characters'),
     
+  // Invitation tokens are checked generically in the auth policy/service; do
+  // not echo malformed tokens in validation errors or change student validation.
+
   // Conditional validation for students
   body('class')
     .if((value, { req }) => req.body.role === 'student' || value !== undefined)

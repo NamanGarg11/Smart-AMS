@@ -4,22 +4,31 @@ import AuthSession from '../models/AuthSession.js';
 import { credentialTag, issueSession } from '../utils/browserSessions.js';
 import { reportOptions } from '../utils/reportQueries.js';
 import { runTransaction } from '../utils/transactions.js';
+import { requireRegistrationAllowed, findTeacherInvitation, consumeTeacherInvitation, teacherInvitationDenied } from './teacherInvitationService.js';
 
 const DUMMY_HASH = '$2b$12$SSXSIb.TaghuB5R/JivisuDeNEBSAHab8WAREiN5v4dUsD4a57V2u';
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
-export function requireStudentRegistration(role) {
-  if (role !== 'student') throw fail(403, 'Teacher accounts are institution-managed. Contact your institution');
-}
-
-export async function registerAccount({ body, previousSession }) {
-  requireStudentRegistration(body.role);
+export async function registerAccount({ body, previousSession, teacherInvitesEnabled = false }) {
+  requireRegistrationAllowed(body, teacherInvitesEnabled);
   const { name, email, employeeId, password, department, class: userClass, section } = body;
-  return runTransaction(User.db, async transaction => {
-    const [user] = await User.create([{ name, email, employeeId, password, role: 'student', department, class: userClass, section }], { session: transaction });
-    const issued = await issueSession(user, previousSession, transaction);
-    return { user: user.toObject(), issued: { ...issued, record: issued.record.toObject() } };
-  });
+  try {
+    return await runTransaction(User.db, async transaction => {
+      const invitation = body.role === 'teacher' ? await findTeacherInvitation({ body, transaction }) : null;
+      const claims = invitation
+        ? { email: invitation.email, employeeId: invitation.employeeId, department: invitation.department, role: 'teacher' }
+        : { email, employeeId, role: 'student', department, class: userClass, section };
+      const [user] = await User.create([{ name, password, ...claims }], { session: transaction });
+      // Hashing runs in User's save hook before the first transactional write;
+      // do not hold the invitation write lock during bcrypt's expensive work.
+      if (invitation) await consumeTeacherInvitation({ invitationId: invitation._id, userId: user._id, transaction });
+      const issued = await issueSession(user, previousSession, transaction);
+      return { user: user.toObject(), issued: { ...issued, record: issued.record.toObject() } };
+    });
+  } catch (error) {
+    if (body.role === 'teacher' && error.code === 11000) throw teacherInvitationDenied();
+    throw error;
+  }
 }
 
 export async function loginAccount({ body: { email, password }, previousSession }) {
