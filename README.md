@@ -73,6 +73,8 @@ API type checking covers the typed planner policy and native attendance mark ser
 
 The [attendance service extraction](docs/verification/ATTENDANCE-SERVICE.md) moves the existing marking business flow into a service without Express dependencies while preserving HTTP responses, model hooks and retry/write policy. Direct service checks passed 8/8; independent API 333/333, web 14/14, contract/type/strict-lint, production build and Chromium 84/84 checks passed. Broader TypeScript/service conversion, full Phase 8 and institutional/final-capacity acceptance remain open.
 
+The [attendance correction service extraction](docs/verification/ATTENDANCE-CORRECTION-SERVICE.md) moves correction validation and the existing bounded transaction into an Express-free JavaScript service while preserving frozen eligibility, canonical student identity, reviewed revisions, audit atomicity, private QR evidence and HTTP handling. Pre-edit checks passed 36/36, direct service checks 9/9 and combined checks 45/45; independent quality review is clear; fresh parent-coordinated API 342/342, web 14/14, contract/type/strict-lint, production build and Chromium 84/84 checks passed. Hosted CI, broader TypeScript/service conversion, full Phase 8 and institutional/final-capacity acceptance remain open.
+
 From `apps/web`:
 
 ```sh
