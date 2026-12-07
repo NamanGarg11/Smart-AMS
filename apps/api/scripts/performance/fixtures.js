@@ -1,13 +1,14 @@
-import { mkdir, mkdtemp, rm, statfs } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, statfs, lstat } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { User, Lecture, Attendance } from '../../src/models/index.js';
 import { lectureIdentityDay } from '../../src/utils/lectureIdentity.js';
 import { migrateIndexes } from '../migrate-indexes.js';
-import { runRoot } from './config.js';
+import { runRoot, fixtureClientLimits } from './config.js';
 import { baselineVolume, volumeRecipe, boundedBatches, fixtureId, assertBaselineSpace } from './volume.js';
 import { performance } from 'node:perf_hooks';
+import { fixtureMetadata } from './report.js';
 
 const ownership = new WeakSet(), recoveryOwnership = new WeakSet();
 export const assertOwned = owned => { if (!ownership.has(owned)) throw new Error('Only this harness may own fixture databases'); };
@@ -22,10 +23,13 @@ export async function createOwnedDatabase({ volume, recovery = false } = {}) {
   process.env.MONGOMS_RUNTIME_DOWNLOAD = 'false';
   const { MongoMemoryReplSet } = await import('mongodb-memory-server-core');
   await mkdir(runRoot, { recursive: true, mode: 0o700 });
+  const rootInfo = await lstat(runRoot);
+  if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink() || rootInfo.mode & 0o077 ||
+      process.getuid && rootInfo.uid !== process.getuid()) throw new Error('Harness requires private owned run root');
   const filesystem = await statfs(runRoot);
   if (filesystem.type === 0x01021994) throw new Error('Harness requires disk-backed storage');
   const freeDiskBytesBeforeSeed = volume === 'baseline' ? assertBaselineSpace(filesystem) : filesystem.bavail * filesystem.bsize;
-  const directory = await mkdtemp(runRoot + '/run-');
+  const directory = await mkdtemp(runRoot + '/sih-perf-run-');
   const databaseName = 'sih_perf_' + randomBytes(12).toString('hex');
   let replica, client;
   const close = async () => {
@@ -42,13 +46,13 @@ export async function createOwnedDatabase({ volume, recovery = false } = {}) {
     });
     await replica.start();
     const uri = replica.getUri(databaseName);
-    client = new mongoose.mongo.MongoClient(uri, { maxPoolSize: 5, serverSelectionTimeoutMS: 5000,
-      ...(recovery ? { connectTimeoutMS: 5000, socketTimeoutMS: volume === 'baseline' ? 125000 : 10000, waitQueueTimeoutMS: 1000 } : {}) });
+    client = new mongoose.mongo.MongoClient(uri, fixtureClientLimits({ recovery, volume }));
     await client.connect();
     const db = client.db(databaseName);
     const migration = await migrateIndexes(db, { apply: true });
     if (!migration.applied) throw new Error('Owned empty database migration blocked');
-    const owned = { db, uri, directory, close, freeDiskBytesBeforeSeed, indexes: {} };
+    const owned = { db, uri, directory, close, freeDiskBytesBeforeSeed, indexes: {},
+      mongoPid: replica.servers[0]?.instanceInfo?.instance?.mongodProcess?.pid };
     ownership.add(owned);
     if (recovery) {
       if ((await db.admin().command({ getParameter: 1, ttlMonitorEnabled: 1 })).ttlMonitorEnabled !== false) throw new Error('TTL monitor is enabled');
@@ -61,24 +65,28 @@ export async function createOwnedDatabase({ volume, recovery = false } = {}) {
   } catch (error) { await close(); throw error; }
 }
 
-export async function seedFixtures(owned, { classes, students, volume, signal }) {
+export async function seedFixtures(owned, { classes, students, volume, signal, onProgress, onMetadata }) {
   const started = performance.now();
+  const checkAbort = () => { if (signal?.aborted) throw Object.assign(new Error('Seed cancelled'), { code: 'SEED_CANCELLED' }); };
+  checkAbort();
   assertOwned(owned);
-  if (!Number.isInteger(classes) || classes < 1 || classes > 20 || !Number.isInteger(students) || students < 1 || students > 50) {
+  if (!Number.isInteger(classes) || classes < 1 || classes > 20 || !Number.isInteger(students) || students < 1 || students > 200 || classes * students > 1000) {
     throw new Error('Fixture bounds exceeded');
   }
   for (const name of ['users', 'lectures', 'attendances', 'qrsessions', 'authsessions']) {
-    if (await owned.db.collection(name).countDocuments()) throw new Error('Seed requires empty owned database');
+    if (await owned.db.collection(name).countDocuments({}, { maxTimeMS: 120000 })) throw new Error('Seed requires empty owned database');
   }
   const password = randomBytes(24).toString('base64url'), hash = await bcrypt.hash(password, 12);
   const groups = [], now = new Date(), histories = [], historicalAttendance = [];
   const insert = async (model, docs) => {
     for (let offset = 0; offset < docs.length; offset += 200) {
+      checkAbort();
       await owned.db.collection(model.collection.name).insertMany(docs.slice(offset, offset + 200));
     }
   };
   const document = (model, fields) => new model({ ...fields, createdAt: now, updatedAt: now }).toObject();
   for (let c = 0; c < classes; c++) {
+    checkAbort();
     const cohort = { department: 'Synthetic', class: 'PERF' + c, section: 'A' };
     const makeUser = (role, n) => document(User, { ...cohort, role, password: hash, name: `Synthetic ${role} ${c} ${n}`,
       email: `${role}${c}n${n}@example.com`, employeeId: `${role}${c}n${n}` });
@@ -104,19 +112,22 @@ export async function seedFixtures(owned, { classes, students, volume, signal })
   await insert(Lecture, histories);
   await insert(Attendance, historicalAttendance);
   const counts = {};
-  for (const name of ['users', 'lectures', 'attendances']) counts[name] = await owned.db.collection(name).countDocuments();
+  for (const name of ['users', 'lectures', 'attendances']) counts[name] = await owned.db.collection(name).countDocuments({}, { maxTimeMS: 120000 });
   // Verify references independently in Mongo before creating sessions/timed load.
   const orphans = await owned.db.collection('attendances').aggregate([
     { $lookup: { from: 'users', localField: 'studentId', foreignField: '_id', as: 'student' } },
     { $lookup: { from: 'lectures', localField: 'lectureId', foreignField: '_id', as: 'lecture' } },
     { $lookup: { from: 'users', localField: 'teacherId', foreignField: '_id', as: 'teacher' } },
     { $match: { $or: [{ student: { $size: 0 } }, { lecture: { $size: 0 } }, { teacher: { $size: 0 } }] } }, { $count: 'count' },
-  ]).toArray();
+  ], { maxTimeMS: 120000 }).toArray();
   if (orphans.length || counts.users !== classes * (students + 1) || counts.lectures !== classes * 3 ||
       counts.attendances !== historicalAttendance.length) throw new Error('Fixture count/reference verification failed');
   const fixture = { groups, password, counts, historyDays: 2 };
-  if (volume === 'baseline') await seedVolumeFixtures(owned, fixture, baselineVolume, { signal });
+  onProgress?.({ ...counts, elapsedMs: performance.now() - started });
+  onMetadata?.(fixtureMetadata(fixture));
+  if (volume === 'baseline') await seedVolumeFixtures(owned, fixture, baselineVolume, { signal, onProgress, onMetadata });
   fixture.seedElapsedMs = performance.now() - started;
+  onMetadata?.(fixtureMetadata(fixture));
   return fixture;
 }
 
@@ -124,7 +135,7 @@ export async function reconcile(owned, attempts) {
   assertOwned(owned);
   const lectureIds = [...new Map(attempts.map(a => [a.lecture._id.toString(), a.lecture._id])).values()];
   const rows = await owned.db.collection('attendances').find({ lectureId: { $in: lectureIds } },
-    { projection: { _id: 1, studentId: 1, lectureId: 1 } }).toArray();
+    { projection: { _id: 1, studentId: 1, lectureId: 1 }, maxTimeMS: 120000 }).toArray();
   const key = (student, lecture) => student.toString() + '/' + lecture.toString();
   const byKey = new Map(), attempted = new Map();
   for (const row of rows) { const k = key(row.studentId, row.lectureId); byKey.set(k, [...(byKey.get(k) || []), row]); }
@@ -143,23 +154,27 @@ export async function reconcile(owned, attempts) {
     failedOrUncertainCommitted, unattemptedCommitted: [...byKey.keys()].filter(k => !attempted.has(k)).length };
 }
 
-export async function seedVolumeFixtures(owned, fixture, profile, { signal } = {}) {
+export async function seedVolumeFixtures(owned, fixture, profile, { signal, onProgress, onMetadata } = {}) {
   assertOwned(owned);
   const classes = fixture.groups.length, students = fixture.groups[0].students.length;
   // Validate arithmetic before any mutation, including the internal miniature recipe.
   volumeRecipe(profile, fixture.counts, classes, students).next();
   for (const name of ['users', 'lectures', 'attendances']) {
-    if (await owned.db.collection(name).countDocuments() !== fixture.counts[name]) throw new Error('Volume base count mismatch');
+    if (await owned.db.collection(name).countDocuments({}, { maxTimeMS: 120000 }) !== fixture.counts[name]) throw new Error('Volume base count mismatch');
   }
   const started = performance.now(), now = new Date(), cohorts = [...fixture.groups];
   const progress = { users: fixture.counts.users, lectures: fixture.counts.lectures, attendances: fixture.counts.attendances };
-  const announce = () => process.stderr.write(JSON.stringify({ stage: 'volume_seed', ...progress, elapsedMs: Math.round(performance.now() - started) }) + '\n');
+  const announce = () => {
+    const snapshot = { ...progress, elapsedMs: Math.round(performance.now() - started) };
+    onProgress?.(snapshot);
+    process.stderr.write(JSON.stringify({ stage: 'volume_seed', ...snapshot }) + '\n');
+  };
   const checkAbort = () => { if (signal?.aborted) throw Object.assign(new Error('Seed cancelled'), { code: 'SEED_CANCELLED' }); };
   const timer = setInterval(announce, 30000);
   let knownZero = 0, liveHistory = 0, archiveHistory = 0;
   const defaults = Model => { const row = new Model().toObject(); delete row._id; return row; };
   const userDefaults = defaults(User), lectureDefaults = defaults(Lecture), attendanceDefaults = defaults(Attendance);
-  const insert = async (name, rows) => { checkAbort(); if (rows.length) { await owned.db.collection(name).insertMany(rows); progress[name] += rows.length; } };
+  const insert = async (name, rows) => { checkAbort(); if (rows.length) { await owned.db.collection(name).insertMany(rows); progress[name] += rows.length; onProgress?.({ ...progress, elapsedMs: performance.now() - started }); } };
   try {
     for (let c = 0; c < profile.archiveCohorts; c++) {
       const teacher = fixture.groups[c % classes].teacher;
@@ -208,10 +223,11 @@ export async function seedVolumeFixtures(owned, fixture, profile, { signal } = {
     }
     await insert('attendances', attendanceBatch);
     const expected = { users: profile.users, lectures: profile.lectures, attendances: profile.attendances }, counts = {};
-    for (const name of Object.keys(expected)) counts[name] = await owned.db.collection(name).countDocuments({});
+    for (const name of Object.keys(expected)) counts[name] = await owned.db.collection(name).countDocuments({}, { maxTimeMS: 120000 });
     if (Object.keys(expected).some(name => counts[name] !== expected[name])) throw new Error('Volume count verification failed');
     fixture.counts = counts;
     fixture.referenceAudit = await auditVolumeReferences(owned, { signal });
+    onMetadata?.(fixtureMetadata(fixture));
     fixture.historyDays = Math.max(fixture.historyDays, 1 + Math.floor((profile.lectures - classes * 3 - 1) / 140));
     fixture.definition = { profile: profile === baselineVolume ? 'baseline' : 'internal-miniature',
       teachers: classes, liveStudents: classes * students, archiveStudents: profile.archiveCohorts * profile.archiveStudents,
@@ -220,6 +236,7 @@ export async function seedVolumeFixtures(owned, fixture, profile, { signal } = {
       addedArchiveHistoryLectures: archiveHistory, addedKnownZeroCompletedLectures: knownZero,
       dateWindowDays: fixture.historyDays,
       rosterBatchLimit: 100, attendanceBatchLimit: 1000, legacyUnknownLectures: 0, cancelledLectures: 0 };
+    onMetadata?.(fixtureMetadata(fixture));
     const summarizeCounts = rows => {
       const values = rows.sort((a, b) => a - b);
       return { samples: values.length, min: values[0], median: values[Math.floor(values.length / 2)], max: values.at(-1) };
@@ -227,16 +244,18 @@ export async function seedVolumeFixtures(owned, fixture, profile, { signal } = {
     const liveAttendance = [], liveLectures = [], teacherLectures = [];
     for (const group of fixture.groups) {
       checkAbort();
-      liveAttendance.push(await owned.db.collection('attendances').countDocuments({ studentId: group.students[0]._id }));
-      liveLectures.push(await owned.db.collection('lectures').countDocuments({ 'roster.studentId': group.students[0]._id, status: 'completed' }));
-      teacherLectures.push(await owned.db.collection('lectures').countDocuments({ teacherId: group.teacher._id, status: 'completed' }));
+      liveAttendance.push(await owned.db.collection('attendances').countDocuments({ studentId: group.students[0]._id }, { maxTimeMS: 120000 }));
+      liveLectures.push(await owned.db.collection('lectures').countDocuments({ 'roster.studentId': group.students[0]._id, status: 'completed' }, { maxTimeMS: 120000 }));
+      teacherLectures.push(await owned.db.collection('lectures').countDocuments({ teacherId: group.teacher._id, status: 'completed' }, { maxTimeMS: 120000 }));
     }
     fixture.historyDistribution = { selection: 'first live student and owner in every live cohort; before load',
       liveStudentAttendance: summarizeCounts(liveAttendance), liveStudentCompletedRosterLectures: summarizeCounts(liveLectures),
       liveTeacherCompletedLectures: summarizeCounts(teacherLectures) };
-    const stats = await owned.db.command({ dbStats: 1 });
+    onMetadata?.(fixtureMetadata(fixture));
+    const stats = await owned.db.command({ dbStats: 1, maxTimeMS: 120000 });
     fixture.storageBeforeLoad = { dataSizeBytes: stats.dataSize, storageSizeBytes: stats.storageSize,
       indexSizeBytes: stats.indexSize, totalSizeBytes: stats.totalSize };
+    onMetadata?.(fixtureMetadata(fixture));
     fixture.seedVolumeElapsedMs = performance.now() - started;
     announce();
     return fixture;

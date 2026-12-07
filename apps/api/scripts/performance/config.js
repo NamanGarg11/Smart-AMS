@@ -58,3 +58,9 @@ export function assertRecoverySpace(stats, stage) {
   if (bytes < remaining * 5 * 1024 ** 3) throw new Error('Insufficient free disk for full recovery');
   return bytes;
 }
+
+// Native fixture client only. Socket inactivity exceeds the unchanged 120s audit bound.
+export function fixtureClientLimits({ recovery = false, volume } = {}) {
+  return { maxPoolSize: 5, serverSelectionTimeoutMS: 5000, connectTimeoutMS: 5000, waitQueueTimeoutMS: 1000,
+    socketTimeoutMS: recovery ? (volume === 'baseline' ? 125000 : 10000) : 150000 };
+}

@@ -13,7 +13,10 @@ process.on('SIGINT', interrupt); process.on('SIGTERM', interrupt);
 try {
   owned = await createOwnedDatabase();
   await assert.rejects(() => seedFixtures({ db: owned.db }, { classes: 1, students: 2 }));
+  await assert.rejects(() => seedFixtures(owned, { classes: 20, students: 200 }));
+  await assert.rejects(() => seedFixtures(owned, { classes: 1, students: 201 }));
   const fixture = await seedFixtures(owned, { classes: 1, students: 2 });
+  assert.ok(Number.isSafeInteger(owned.mongoPid) && owned.mongoPid > 0);
   const user = await owned.db.collection('users').findOne({ _id: fixture.groups[0].students[0]._id });
   await assert.doesNotReject(() => User.hydrate(user).validate());
   assert.equal(user.isActive, true);

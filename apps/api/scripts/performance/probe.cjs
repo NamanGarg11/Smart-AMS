@@ -18,3 +18,30 @@ const sample = () => {
 };
 setInterval(sample, 1000).unref();
 process.on('SIGTERM', sample);
+// Harness preload only: observe the installed driver's event-provided checkout duration,
+// avoiding ambiguous FIFO pairing of concurrent checkout-start events.
+const mongoose = require('mongoose');
+const checkedClients = new WeakSet();
+const pool = { successful: 0, failed: 0, durationsMeasured: 0, durationUnavailable: 0, totalMs: 0, maxMs: 0 };
+const connect = mongoose.mongo.MongoClient.prototype.connect;
+mongoose.mongo.MongoClient.prototype.connect = function (...args) {
+  if (!checkedClients.has(this)) {
+    checkedClients.add(this);
+    for (const [event, field] of [['connectionCheckedOut', 'successful'], ['connectionCheckOutFailed', 'failed']]) {
+      this.on(event, item => { pool[field]++; if (Number.isFinite(item.durationMS)) {
+        pool.durationsMeasured++; pool.totalMs += item.durationMS; pool.maxMs = Math.max(pool.maxMs, item.durationMS);
+      } else pool.durationUnavailable++; });
+    }
+  }
+  return connect.apply(this, args);
+};
+const quota = { operations: 0, totalMs: 0, maxMs: 0, failures: 0 };
+const queryExec = mongoose.Query.prototype.exec;
+mongoose.Query.prototype.exec = async function (...args) {
+  if (this.model?.modelName !== 'RequestCounter') return queryExec.apply(this, args);
+  const start = process.hrtime.bigint(); quota.operations++;
+  try { return await queryExec.apply(this, args); }
+  catch (error) { quota.failures++; throw error; }
+  finally { const ms = Number(process.hrtime.bigint() - start) / 1e6; quota.totalMs += ms; quota.maxMs = Math.max(quota.maxMs, ms); }
+};
+setInterval(() => { if (process.connected) process.send({ kind: 'instrumentation', pool: { ...pool }, quota: { ...quota } }); }, 1000).unref();
