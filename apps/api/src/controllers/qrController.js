@@ -1,38 +1,13 @@
 import { logFailure } from '../utils/errors.js';
-import { generateNewToken, stopQRSession, displaySession } from '../utils/qrGenerator.js';
-import { QRSession, Attendance } from '../models/index.js';
-import SessionEvidence from '../models/SessionEvidence.js';
+import { refreshOwnedQR, stopOwnedQR, ownedQRStatus } from '../services/qrService.js';
 import { sendTransactionFailure } from '../utils/transactions.js';
-
-// Match the existing Stop policy before reading or mutating live token data.
-const findOwnedSession = async (req, res) => {
-  let session = await QRSession.findOne({ sessionId: req.params.sessionId })
-    .populate('lectureId', 'teacherId lectureName class section');
-  if (!session) {
-    const evidence = await SessionEvidence.findById(req.params.sessionId).populate('lectureId', 'teacherId lectureName class section');
-    if (evidence) session = { ...evidence.toObject(), lectureId: evidence.lectureId, sessionId: evidence._id,
-      isActive: false, endTime: evidence.expiresAt };
-  }
-  if (!session || !session.lectureId) {
-    res.status(404).json({ success: false, message: 'QR session not found' });
-    return null;
-  }
-  if (session.lectureId.teacherId.toString() !== req.user._id.toString()) {
-    res.status(403).json({ success: false, message: 'Access denied' });
-    return null;
-  }
-  return session;
-};
 
 // @desc    Refresh QR token (called every 6 seconds)
 // @route   POST /api/qr/refresh/:sessionId
 // @access  Private (Teachers only)
 export const refreshQRToken = async (req, res) => {
   try {
-    const { sessionId } = req.params;
-
-    if (!await findOwnedSession(req, res)) return;
-    const newQRData = await generateNewToken(sessionId);
+    const newQRData = await refreshOwnedQR({ sessionId: req.params.sessionId, actorId: req.user._id });
 
     res.json({
       success: true,
@@ -41,6 +16,7 @@ export const refreshQRToken = async (req, res) => {
     });
 
   } catch (error) {
+    if (error.code === 'QR_ACCESS_REJECTED') return res.status(error.status).json({ success: false, message: error.message });
     if (sendTransactionFailure(res, error)) return;
     logFailure(req, 'Refresh QR token failed', error);
     const ended = error.code === 'QR_SESSION_ENDED';
@@ -57,11 +33,7 @@ export const refreshQRToken = async (req, res) => {
 // @access  Private (Teachers only)
 export const stopQR = async (req, res) => {
   try {
-    const { sessionId } = req.params;
-
-    if (!await findOwnedSession(req, res)) return;
-
-    await stopQRSession(sessionId);
+    await stopOwnedQR({ sessionId: req.params.sessionId, actorId: req.user._id });
 
     res.json({
       success: true,
@@ -69,6 +41,7 @@ export const stopQR = async (req, res) => {
     });
 
   } catch (error) {
+    if (error.code === 'QR_ACCESS_REJECTED') return res.status(error.status).json({ success: false, message: error.message });
     if (sendTransactionFailure(res, error)) return;
     logFailure(req, 'Stop QR session failed', error);
     res.status(500).json({
@@ -83,24 +56,11 @@ export const stopQR = async (req, res) => {
 // @access  Private (Teachers only)
 export const getQRStatus = async (req, res) => {
   try {
-    const { sessionId } = req.params;
-
-    const session = await findOwnedSession(req, res);
-    if (!session) return;
-
-    const now = new Date();
-    const active = session.isActive && now < session.endTime;
-    if (session.isActive && !active) await stopQRSession(sessionId, 'expired');
-    const display = active ? await displaySession(session, now.getTime()) : {};
-    res.set('Cache-Control', 'no-store').json({ success: true, data: {
-      ...display, currentToken: display.token, sessionId: session.sessionId, isActive: active,
-      startTime: session.startTime, endTime: session.endTime, stoppedAt: session.stoppedAt,
-      timeRemaining: active ? Math.max(0, session.endTime - now) : 0,
-      scannedCount: await Attendance.countDocuments({ lectureId: session.lectureId._id, qrSessionId: session.sessionId }),
-      lecture: session.lectureId,
-    } });
+    const data = await ownedQRStatus({ sessionId: req.params.sessionId, actorId: req.user._id });
+    res.set('Cache-Control', 'no-store').json({ success: true, data });
 
   } catch (error) {
+    if (error.code === 'QR_ACCESS_REJECTED') return res.status(error.status).json({ success: false, message: error.message });
     if (sendTransactionFailure(res, error)) return;
     logFailure(req, 'Get QR status failed', error);
     res.status(500).json({

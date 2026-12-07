@@ -1,13 +1,9 @@
 import { logFailure } from '../utils/errors.js';
-import bcrypt from 'bcryptjs';
-import { User } from '../models/index.js';
-import AuthSession from '../models/AuthSession.js';
-import { credentialTag, csrfFor, readSession, issueSession, sessionCookie, clearSessionCookie, limitAuthAttempt } from '../utils/browserSessions.js';
+import { csrfFor, readSession, issueSession, sessionCookie, clearSessionCookie, limitAuthAttempt } from '../utils/browserSessions.js';
 import { admitRequest } from '../utils/requestQuota.js';
-import { reportOptions } from '../utils/reportQueries.js';
-import { runTransaction, sendTransactionFailure } from '../utils/transactions.js';
+import { sendTransactionFailure } from '../utils/transactions.js';
+import { requireStudentRegistration, registerAccount, loginAccount, logoutAccount, logoutAllAccounts, listAccountSessions, revokeAccountSession } from '../services/authService.js';
 
-const DUMMY_HASH = '$2b$12$SSXSIb.TaghuB5R/JivisuDeNEBSAHab8WAREiN5v4dUsD4a57V2u';
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const userDTO = user => ({ id: user._id, name: user.name, email: user.email, employeeId: user.employeeId,
   role: user.role, department: user.department, ...(user.role === 'student' ? { class: user.class, section: user.section } : {}),
@@ -48,33 +44,17 @@ export async function getCsrf(req, res) {
 
 export async function registerUser(req, res) {
   try {
-    if (req.body.role !== 'student') throw fail(403, 'Teacher accounts are institution-managed. Contact your institution');
-    const { name, email, employeeId, password, department, class: userClass, section } = req.body;
-    await limitAuthAttempt(req, 'register', email);
-    const result = await runTransaction(User.db, async transaction => {
-      const [user] = await User.create([{ name, email, employeeId, password, role: 'student', department, class: userClass, section }], { session: transaction });
-      const issued = await issueSession(user, req.browserSession, transaction);
-      return { user, issued };
-    });
+    requireStudentRegistration(req.body.role);
+    await limitAuthAttempt(req, 'register', req.body.email);
+    const result = await registerAccount({ body: req.body, previousSession: req.browserSession });
     signedIn(req, res, result.user, result.issued, 201);
   } catch (error) { errorResponse(req, res, error); }
 }
 
 export async function loginUser(req, res) {
   try {
-    const { email, password } = req.body;
-    await limitAuthAttempt(req, 'login', email);
-    const checked = await User.findOne({ email });
-    const valid = await bcrypt.compare(password, checked?.password || DUMMY_HASH);
-    if (!checked || !checked.isActive || !valid) throw fail(401, 'Invalid email or password');
-    const result = await runTransaction(User.db, async transaction => {
-      const user = await User.findById(checked._id).session(transaction);
-      if (!user?.isActive || credentialTag(user) !== credentialTag(checked)) throw fail(401, 'Invalid email or password');
-      // Serialize login with logout-all; sessions pin the current durable epoch.
-      await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } }, { session: transaction });
-      const issued = await issueSession(user, req.browserSession, transaction);
-      return { user, issued };
-    });
+    await limitAuthAttempt(req, 'login', req.body.email);
+    const result = await loginAccount({ body: req.body, previousSession: req.browserSession });
     signedIn(req, res, result.user, result.issued);
   } catch (error) { errorResponse(req, res, error); }
 }
@@ -85,7 +65,7 @@ export function getUserProfile(req, res) {
 
 export async function logoutUser(req, res) {
   try {
-    await AuthSession.updateOne({ _id: req.authSession._id, userId: req.user._id, revokedAt: null }, { $set: { revokedAt: new Date() } });
+    await logoutAccount({ userId: req.user._id, sessionId: req.authSession._id });
     clearSessionCookie(req, res);
     res.json({ success: true, message: 'Signed out', data: { csrfToken: null } });
   } catch (error) { errorResponse(req, res, error); }
@@ -93,10 +73,7 @@ export async function logoutUser(req, res) {
 
 export async function logoutAll(req, res) {
   try {
-    await runTransaction(User.db, async transaction => {
-      await User.updateOne({ _id: req.user._id }, { $inc: { sessionVersion: 1 } }, { session: transaction });
-      await AuthSession.updateMany({ userId: req.user._id, revokedAt: null }, { $set: { revokedAt: new Date() } }, { session: transaction });
-    });
+    await logoutAllAccounts({ userId: req.user._id });
     clearSessionCookie(req, res);
     res.json({ success: true, message: 'All sessions signed out', data: { csrfToken: null } });
   } catch (error) { errorResponse(req, res, error); }
@@ -104,26 +81,14 @@ export async function logoutAll(req, res) {
 
 export async function listSessions(req, res) {
   try {
-    const { page, limit } = reportOptions(req.query);
-    const now = new Date();
-    const filter = { userId: req.user._id, sessionVersion: req.user.sessionVersion || 0, revokedAt: null,
-      credentialTag: credentialTag(req.user), idleExpiresAt: { $gt: now }, absoluteExpiresAt: { $gt: now } };
-    const [rows, total] = await Promise.all([
-      AuthSession.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
-      AuthSession.countDocuments(filter),
-    ]);
-    res.json({ success: true, data: { sessions: rows.map(row => ({ id: row.publicId, current: row._id === req.authSession._id,
-      createdAt: row.createdAt, lastSeenAt: row.lastSeenAt, idleExpiresAt: row.idleExpiresAt, absoluteExpiresAt: row.absoluteExpiresAt })),
-      pagination: { current: page, pages: Math.ceil(total / limit), total } } });
+    const data = await listAccountSessions({ user: req.user.toObject(), currentSessionId: req.authSession._id, query: req.query });
+    res.json({ success: true, data });
   } catch (error) { errorResponse(req, res, error); }
 }
 
 export async function revokeSession(req, res) {
   try {
-    const row = await AuthSession.findOneAndUpdate({ publicId: req.params.sessionId, userId: req.user._id, revokedAt: null },
-      { $set: { revokedAt: new Date() } }, { new: true });
-    if (!row) throw fail(404, 'Session not found');
-    const currentSessionRevoked = row._id === req.authSession._id;
+    const currentSessionRevoked = await revokeAccountSession({ userId: req.user._id, sessionId: req.params.sessionId, currentSessionId: req.authSession._id });
     if (currentSessionRevoked) clearSessionCookie(req, res);
     res.json({ success: true, data: { currentSessionRevoked, ...(currentSessionRevoked ? { csrfToken: null } : {}) } });
   } catch (error) { errorResponse(req, res, error); }
