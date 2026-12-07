@@ -71,6 +71,8 @@ The canonical [partial OpenAPI contract](docs/api/openapi.yaml) covers **27 exis
 
 API type checking covers the typed planner policy and native attendance mark serializer, their generated transport type dependencies and their compile-only contract fixtures. Root `npm run typecheck` runs this check, then the frontend check. The remaining JavaScript API modules are outside that static-checking boundary.
 
+The [attendance service extraction](docs/verification/ATTENDANCE-SERVICE.md) moves the existing marking business flow into a service without Express dependencies while preserving HTTP responses, model hooks and retry/write policy. Direct service checks passed 8/8; independent API 333/333, web 14/14, contract/type/strict-lint, production build and Chromium 84/84 checks passed. Broader TypeScript/service conversion, full Phase 8 and institutional/final-capacity acceptance remain open.
+
 From `apps/web`:
 
 ```sh
