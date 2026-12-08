@@ -33,6 +33,10 @@ jobs:
   frontend:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      API_PROXY_TARGET: http://127.0.0.1:3101
+      SITE_ORIGIN: https://attendance.example.edu
+      PLAYWRIGHT_SERVER_MODE: production
     defaults:
       run:
         working-directory: apps/web
@@ -62,3 +66,12 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - name: Retain synthetic browser and lab evidence
+        if: always()
+        # https://github.com/actions/upload-artifact/releases/tag/v7.0.2
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: production-browser-evidence
+          path: apps/web/test-results/
+          retention-days: 7
+          if-no-files-found: warn
