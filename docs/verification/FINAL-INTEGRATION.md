@@ -4,12 +4,14 @@ Date: 2026-12-08. Runtime service conversion: `f2d78cd`. This record combines th
 delivered service, admission, cohort, invitation and accessibility slices. It is
 not production deployment, institutional approval or final-topology acceptance.
 
-All checks below ran against frozen application/test source using Node 22.23.5
-and npm 12.2.3. Canonical/generated contracts remained unchanged during checks.
+Checks used Node 22.23.5 and npm 12.2.3. Application runtime/transport and
+canonical/generated contracts remained unchanged. The API suite was rerun after
+a bounded load-heartbeat formatter and its test were added; that diagnostic
+change does not alter application behavior, workload or acceptance budgets.
 
 | Check | Observed result |
 | --- | --- |
-| Root `npm test` | API **410/410**, web **14/14**; no failures, cancellations or skips |
+| Root `npm test` | API **411/411**, web **14/14**; no failures, cancellations or skips |
 | Root `npm run contract:check` | Schema/declaration drift passed, exit 0 |
 | Root `npm run typecheck` | Strict API services/contracts and web passed, exit 0 |
 | Root `npm run lint` | Zero-warning lint passed, exit 0 |
@@ -74,3 +76,8 @@ privacy/age/retention/issuer and contributor permissions, actual hosting/ingress
 live-data migration, managed database recovery, manual accessibility/device work
 and field/deployed discovery remain release gates. Optional infrastructure and
 model-backed AI remain conditional. See [release gates](../RELEASE-GATES.md).
+
+The final API rerun after the diagnostic-only heartbeat addition passed **411/411**
+in 61.967 s; web units passed **14/14**. The complete performance-tool unit
+selection passed **27/27**. Heartbeats whitelist bounded aggregate fields and
+completed phase outcomes, with no response bodies, credentials or early pass claim.

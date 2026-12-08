@@ -161,3 +161,21 @@ test('clean validation requires the complete healthy recovered 15-minute offered
   delete phases[1].activeStudentIdentitiesPerMinute[14];
   assert.equal(activityGate(config, phases), false);
 });
+
+test('heartbeat progress retains bounded aggregate fields and only completed fixed phases without secrets', async () => {
+  const { heartbeatProgress } = await import('../scripts/performance/report.js');
+  const result = heartbeatProgress({ scan: { samples: 10, acceptedNew: 4, replay: 5, rejectedExpired: 1,
+    timeouts: 0, acceptedLatencyMs: { p95: 30 }, newAcceptedLatencyMs: { p95: 70 }, body: { token: 'secret' },
+    statuses: { 'secret-user-id': 1 } }, 'secret-session-id': { samples: 99 } },
+  [{ name: 'initial-controlled-failure', elapsedMs: 60001, offeredFailureBudgetPass: false, cleanValidationPass: null,
+    sessionId: 'secret' }, { name: 'secret-phase', cleanValidationPass: true }]);
+  assert.deepEqual(Object.keys(result.routes), ['scan']);
+  assert.equal(result.routes.scan.acceptedNew, 4);
+  assert.equal(result.routes.scan.replay, 5);
+  assert.equal(result.routes.scan.acceptedP95Ms, 30);
+  assert.equal(result.routes.scan.newAcceptedP95Ms, 70);
+  assert.deepEqual(result.completedPhases, [{ name: 'initial-controlled-failure', elapsedMs: 60001,
+    offeredFailureBudgetPass: false, cleanValidationPass: null }]);
+  assert.doesNotMatch(JSON.stringify(result), /secret|token|sessionId|statuses|body/);
+  assert.deepEqual(heartbeatProgress({}).completedPhases, []);
+});

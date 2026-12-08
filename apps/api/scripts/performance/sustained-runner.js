@@ -12,7 +12,7 @@ import { ownedRuntime } from './owned-runtime.js';
 import { parseSustainedOptions, sustainedProfile, runPhase, RouteLedger, validCapture, plannedRoutes, activityGate, cleanValidationGate } from './sustained.js';
 import { openArrivals } from './load.js';
 import { processMetrics } from './process-metrics.js';
-import { fixtureMetadata, failureReport, preflightOutput } from './report.js';
+import { fixtureMetadata, failureReport, preflightOutput, heartbeatProgress } from './report.js';
 
 const abort = new AbortController();
 process.once('SIGINT', () => abort.abort()); process.once('SIGTERM', () => abort.abort());
@@ -40,7 +40,11 @@ async function sampleResources() {
 async function setup(options) {
   stage = 'owned_database'; owned = await createOwnedDatabase(options);
   await sampleResources(); monitor = setInterval(() => {
-    process.stderr.write(JSON.stringify({ stage, heartbeat: true, elapsedMs: Math.round(performance.now() - started) }) + '\n');
+    const progress = heartbeatProgress(ledger.report(), (partialMeasurement.phaseReports || []).map(phase => ({
+      name: phase.name, elapsedMs: phase.elapsedMs,
+      offeredFailureBudgetPass: Object.values(phase.routes).every(route => route.failureFractionOfOffered !== null && route.failureFractionOfOffered < 0.001),
+      cleanValidationPass: phase.classification === 'clean-validation' ? cleanValidationGate([phase]) : null })));
+    process.stderr.write(JSON.stringify({ stage, heartbeat: true, elapsedMs: Math.round(performance.now() - started), ...progress }) + '\n');
     sampleResources().catch(() => { resourceGuard = 'RESOURCE_SAMPLE_FAILED'; abort.abort(); }); }, 30000);
   check(!abort.signal.aborted, resourceGuard || 'CANCELLED');
   mongoVersion = (await owned.db.admin().command({ buildInfo: 1, maxTimeMS: 5000 })).version;
