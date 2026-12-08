@@ -40,6 +40,8 @@ test('phase scheduler keeps offered denominators, route mix, identity visits and
   assert.equal(run.student.offered, 8);
   assert.equal(run.teacher.offered, 2);
   assert.equal(seen.filter(e => e.role === 'student').length, 8);
+  assert.deepEqual(seen.filter(e => e.role === 'student').slice(0, 4).map(e => e.journey),
+    ['profile', 'attendance', 'lectures', 'scan']);
   assert.equal(new Set(seen.filter(e => e.role === 'student').map(e => e.identity)).size, 4);
   assert.deepEqual(Array.from({ length: 5 }, (_, n) => studentJourney(n)), ['profile', 'attendance', 'lectures', 'scan', 'profile']);
   const controller = new AbortController(); controller.abort();
@@ -65,8 +67,8 @@ test('bounded route ledger distinguishes acceptance, replay, intentional expired
 
 test('route plans count every offered request, including whole cycles and boundary offsets', async () => {
   const { plannedRoutes } = await import('../scripts/performance/sustained.js');
-  assert.deepEqual(plannedRoutes(8, 4, 0, 2), { profile: 4, attendance: 4, lectures: 0, scan: 0, display: 2 });
-  assert.deepEqual(plannedRoutes(5, 4, 11, 1), { profile: 0, attendance: 0, lectures: 1, scan: 4, display: 1 });
+  assert.deepEqual(plannedRoutes(8, 4, 0, 2), { profile: 2, attendance: 2, lectures: 2, scan: 2, display: 2 });
+  assert.deepEqual(plannedRoutes(5, 4, 11, 1), { profile: 1, attendance: 2, lectures: 1, scan: 1, display: 1 });
 });
 
 test('new acceptance latency cannot be hidden by many fast replays', () => {
@@ -178,4 +180,56 @@ test('heartbeat progress retains bounded aggregate fields and only completed fix
     offeredFailureBudgetPass: false, cleanValidationPass: null }]);
   assert.doesNotMatch(JSON.stringify(result), /secret|token|sessionId|statuses|body/);
   assert.deepEqual(heartbeatProgress({}).completedPhases, []);
+});
+
+
+test('deterministic ramp offers each identity twice despite fractional wakeups and exposes quota-relevant counts', async () => {
+  const { runRamp } = await import('../scripts/performance/sustained.js');
+  let clock = 0; const counts = new Map();
+  const result = await runRamp({ users: 1000, rampMs: 120000,
+    now: () => clock, sleep: async ms => { clock += Math.max(0.01, ms - 0.17); },
+    dispatch: async identity => { counts.set(identity, (counts.get(identity) || 0) + 1); } });
+  assert.equal(counts.size, 1000); assert.equal(Math.max(...counts.values()), 2);
+  assert.equal(result.dispatched, 2000);
+  assert.deepEqual(result.identities, { offered: 1000, minOfferedPerIdentity: 2, maxOfferedPerIdentity: 2,
+    dispatched: 1000, minDispatchedPerIdentity: 2, maxDispatchedPerIdentity: 2 });
+  // The former wall-clock/modulo rule aliases even arrivals to account zero.
+  const oldCounts = new Map();
+  for (let n = 0; n < 2000; n++) {
+    const elapsed = n * 60 + (n && n % 2 === 0 ? -0.17 : 0.03);
+    const active = Math.min(1000, 1 + Math.floor(elapsed / 120));
+    const identity = n % active; oldCounts.set(identity, (oldCounts.get(identity) || 0) + 1);
+  }
+  assert.equal(oldCounts.get(0), 1001);
+});
+
+test('continuous journeys interleave every four identities and preserve each student four-step cycle and offered totals', async () => {
+  const { journeyFor, plannedRoutes } = await import('../scripts/performance/sustained.js');
+  assert.deepEqual(Array.from({ length: 8 }, (_, n) => journeyFor(n, 1000)),
+    ['profile', 'attendance', 'lectures', 'scan', 'profile', 'attendance', 'lectures', 'scan']);
+  for (const identity of [0, 1, 2, 3, 999]) {
+    const steps = Array.from({ length: 4 }, (_, cycle) => journeyFor(cycle * 1000 + identity, 1000));
+    assert.equal(new Set(steps).size, 4);
+  }
+  assert.deepEqual(plannedRoutes(176400, 1000, 11760, 3600),
+    { profile: 44100, attendance: 44100, lectures: 44100, scan: 44100, display: 3600 });
+  // Initial scans are distributed over the first four visits; some fresh pairs
+  // remain in the 17-second loss window instead of frontloading every scan.
+  const firstScans = Array.from({ length: 1000 }, (_, identity) => {
+    const cycle = Array.from({ length: 4 }, (_, n) => n).find(n => journeyFor(n * 1000 + identity, 1000) === 'scan');
+    return (cycle * 1000 + identity) / 196 * 1000;
+  });
+  assert.equal(firstScans.filter(ms => ms >= 17000 && ms < 32000).length, 167);
+  assert.ok(Math.max(...firstScans) < 60000);
+});
+
+
+test('cancelled ramp preserves planned offers while reporting no dispatched identities', async () => {
+  const { runRamp } = await import('../scripts/performance/sustained.js');
+  const controller = new AbortController(); controller.abort();
+  const result = await runRamp({ users: 1000, rampMs: 120000, signal: controller.signal,
+    dispatch: () => assert.fail('cancelled ramp dispatched') });
+  assert.equal(result.offered, 2000); assert.equal(result.droppedCancelled, 2000);
+  assert.deepEqual(result.identities, { offered: 1000, minOfferedPerIdentity: 2, maxOfferedPerIdentity: 2,
+    dispatched: 0, minDispatchedPerIdentity: 0, maxDispatchedPerIdentity: 0 });
 });

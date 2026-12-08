@@ -131,3 +131,23 @@ test('each read route must pass p95 even when fast routes hide a slow route in t
   assert.deepEqual(readLatencyGates({ missing: summarize([], schedule) }), { byRoute: { missing: false }, pass: false });
   assert.equal(readLatencyGates({}).pass, false);
 });
+
+test('fractional early timer wakeups never dispatch before the scheduled deadline', async () => {
+  let clock = 0;
+  const calls = [];
+  const result = await openArrivals({ count: 4, durationMs: 40, maxInflight: 2,
+    now: () => clock, sleep: async ms => { clock += Math.max(0.01, ms - 0.17); },
+    dispatch: async index => { calls.push({ index, at: clock }); } });
+  assert.equal(result.dispatched, 4);
+  assert.ok(calls.every(call => call.at >= call.index * 10), JSON.stringify(calls));
+});
+
+test('cancellation during an early wake stops waiting and dispatches no later arrival', async () => {
+  let clock = 0;
+  const controller = new AbortController(), calls = [];
+  const result = await openArrivals({ count: 4, durationMs: 40, maxInflight: 2, signal: controller.signal,
+    now: () => clock, sleep: async ms => { clock += ms - 0.17; controller.abort(); },
+    dispatch: async index => calls.push(index) });
+  assert.deepEqual(calls, [0]);
+  assert.equal(result.droppedCancelled, 3);
+});

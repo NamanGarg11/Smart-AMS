@@ -28,9 +28,22 @@ export function sustainedProfile(name) {
   throw new Error('Unknown sustained profile');
 }
 export const studentJourney = cycle => ['profile', 'attendance', 'lectures', 'scan'][cycle % 4];
+// Each student advances one step per visit, starting at a stable identity offset.
+export const journeyFor = (sequence, users) => studentJourney(Math.floor(sequence / users) + sequence % users % 4);
+export async function runRamp({ users, rampMs, dispatch, signal, now, sleep }) {
+  if (!Number.isSafeInteger(users) || users < 1 || users > 1000) throw new Error('Invalid ramp identity count');
+  const clock = now || (() => performance.now()), wait = sleep || (ms => setTimeout(ms)), started = clock();
+  const counts = new Uint8Array(users);
+  const schedule = await openArrivals({ count: users * 2, durationMs: rampMs, maxInflight: 32, now, sleep, signal,
+    dispatch: index => { const identity = Math.floor(index / 2); counts[identity]++; return dispatch(identity); } });
+  while (!signal?.aborted && clock() < started + rampMs) await wait(Math.ceil(started + rampMs - clock()));
+  return { ...schedule, elapsedMs: clock() - started, identities: { offered: users,
+    minOfferedPerIdentity: 2, maxOfferedPerIdentity: 2, dispatched: counts.filter(count => count > 0).length,
+    minDispatchedPerIdentity: Math.min(...counts), maxDispatchedPerIdentity: Math.max(...counts) } };
+}
 export function plannedRoutes(studentCount, users, offset, teacherCount) {
   const routes = { profile: 0, attendance: 0, lectures: 0, scan: 0, display: teacherCount };
-  for (let n = 0; n < studentCount; n++) routes[studentJourney(Math.floor((n + offset) / users))]++;
+  for (let n = 0; n < studentCount; n++) routes[journeyFor(n + offset, users)]++;
   return routes;
 }
 export function activityGate(config, phases) {
@@ -64,7 +77,7 @@ export async function runPhase({ durationMs, studentRps, teacherRps, users, teac
   const schedule = (role, rps, maxInflight) => openArrivals({ count: durationMs * rps / 1000, durationMs,
     maxInflight, now, sleep, signal, dispatch: index => {
       const sequence = index + (role === 'student' ? offset : 0), count = role === 'student' ? users : teachers;
-      return dispatch({ role, identity: sequence % count, journey: role === 'student' ? studentJourney(Math.floor(sequence / count)) : 'display', sequence });
+      return dispatch({ role, identity: sequence % count, journey: role === 'student' ? journeyFor(sequence, count) : 'display', sequence });
     } });
   const [student, teacher] = await Promise.all([schedule('student', studentRps, 64), schedule('teacher', teacherRps, 8)]);
   while (!signal?.aborted && clock() < started + durationMs) await wait(Math.ceil(started + durationMs - clock()));

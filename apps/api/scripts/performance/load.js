@@ -18,7 +18,7 @@ export async function openArrivals({ count, durationMs, maxInflight, dispatch,
   let dispatchFailure;
   for (let index = 0; index < count; index++) {
     const deadline = start + index * interval;
-    if (now() < deadline) await sleep(deadline - now());
+    while (!signal?.aborted && now() < deadline) await sleep(Math.ceil(deadline - now()));
     const lag = Math.max(0, now() - deadline);
     if (signal?.aborted) { result.droppedCancelled += count - index; break; }
     if (lag >= interval) { result.droppedLate++; continue; }

@@ -9,7 +9,7 @@ import connectDB from '../../src/config/database.js';
 import { issueSession } from '../../src/utils/browserSessions.js';
 import { createOwnedDatabase, seedFixtures, reconcile } from './fixtures.js';
 import { ownedRuntime } from './owned-runtime.js';
-import { parseSustainedOptions, sustainedProfile, runPhase, RouteLedger, validCapture, plannedRoutes, activityGate, cleanValidationGate } from './sustained.js';
+import { parseSustainedOptions, sustainedProfile, runPhase, runRamp, RouteLedger, validCapture, plannedRoutes, activityGate, cleanValidationGate } from './sustained.js';
 import { openArrivals } from './load.js';
 import { processMetrics } from './process-metrics.js';
 import { fixtureMetadata, failureReport, preflightOutput, heartbeatProgress } from './report.js';
@@ -103,10 +103,8 @@ async function sustained(options) {
   const profile = sustainedProfile(options.profile), fixture = await setup({ ...profile, volume: options.volume });
   const targets = targetsFor(fixture), attempts = new Map(), activeByPhase = {}, phaseReports = [];
   stage = 'ramp';
-  const rampStarted = performance.now();
-  const ramp = await openArrivals({ count: profile.users * 2, durationMs: profile.rampMs, maxInflight: 32, signal: abort.signal,
-    dispatch: async n => { const active = Math.min(profile.users, 1 + Math.floor((performance.now() - rampStarted) / profile.rampMs * profile.users));
-      ledger.add('ramp/profile', await runtime.http('/api/auth/profile', { session: targets[n % active].session })); } });
+  const ramp = await runRamp({ ...profile, signal: abort.signal,
+    dispatch: async identity => ledger.add('ramp/profile', await runtime.http('/api/auth/profile', { session: targets[identity].session })) });
   partialMeasurement.ramp = ramp;
   check(!abort.signal.aborted, resourceGuard || 'CANCELLED');
   await startQr(fixture.groups);
