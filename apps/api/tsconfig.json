@@ -7,8 +7,17 @@
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
-    "types": []
+    "types": [
+      "node"
+    ]
   },
-  "include": ["src/utils/attendancePlanner.ts", "tests/types/attendancePlanner.contract.ts",
-    "src/utils/attendanceMark.ts", "tests/types/attendanceMark.contract.ts"]
+  "include": [
+    "src/utils/attendancePlanner.ts",
+    "tests/types/attendancePlanner.contract.ts",
+    "src/utils/attendanceMark.ts",
+    "tests/types/attendanceMark.contract.ts",
+    "src/services/*.ts",
+    "src/types/*.ts",
+    "tests/types/services.contract.ts"
+  ]
 }

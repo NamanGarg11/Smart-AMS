@@ -1,6 +1,6 @@
 import { logFailure } from '../utils/errors.js';
-import { correctAttendance } from '../services/attendanceCorrectionService.js';
-import { attendanceAuditReport } from '../services/attendanceReportService.js';
+import { correctAttendance } from '../services/attendanceCorrectionService.ts';
+import { attendanceAuditReport } from '../services/attendanceReportService.ts';
 import { sendTransactionFailure } from '../utils/transactions.js';
 
 export async function overrideAttendance(req, res) {

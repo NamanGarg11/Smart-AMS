@@ -6,7 +6,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import connectDB from '../src/config/database.js';
 import { Attendance, Lecture, User } from '../src/models/index.js';
 import AttendanceAudit from '../src/models/AttendanceAudit.js';
-import { correctAttendance } from '../src/services/attendanceCorrectionService.js';
+import { correctAttendance } from '../src/services/attendanceCorrectionService.ts';
 
 const body = (changes = {}) => ({ status: 'present', reason: '  Teacher verified attendance  ', expectedRevision: null, ...changes });
 

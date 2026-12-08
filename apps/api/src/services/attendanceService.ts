@@ -1,10 +1,13 @@
+import type { HydratedDocument } from 'mongoose';
+import type { StudentActor, AttendanceRecord, LectureDocument } from '../types/internal.ts';
+import { errorDetails } from '../types/internal.ts';
 import { Attendance, Lecture } from '../models/index.js';
 import { parseQRData, validateQRScan } from '../utils/qrGenerator.js';
 import { isEligibleStudent } from '../utils/sessionLifecycle.js';
 
-const statusError = (status, message) => Object.assign(new Error(message), { status, code: 'ATTENDANCE_REJECTED' });
+const statusError = (status: number, message: string) => Object.assign(new Error(message), { status, code: 'ATTENDANCE_REJECTED' });
 
-export async function recordAttendance({ student, qrData, ipAddress, userAgent }) {
+export async function recordAttendance({ student, qrData, ipAddress, userAgent }: { student: StudentActor; qrData: unknown; ipAddress?: string | null; userAgent?: string | null }): Promise<{ attendance: HydratedDocument<AttendanceRecord>; lecture: LectureDocument; alreadyMarked: boolean }> {
   const studentId = student._id;
   if (student.role !== 'student') throw statusError(403, 'Only students can mark attendance');
 
@@ -36,7 +39,9 @@ export async function recordAttendance({ student, qrData, ipAddress, userAgent }
       ipAddress, userAgent
     });
   } catch (error) {
-    if (error.code !== 11000 || error.keyPattern?.studentId !== 1 || error.keyPattern?.lectureId !== 1) throw error;
+    const details = errorDetails(error);
+    const keyPattern = errorDetails(details.keyPattern);
+    if (details.code !== 11000 || keyPattern.studentId !== 1 || keyPattern.lectureId !== 1) throw error;
     const winner = await Attendance.findOne(key);
     if (!winner) throw error;
     return { attendance: winner, lecture, alreadyMarked: true };

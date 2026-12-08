@@ -6,7 +6,7 @@ import connectDB from '../src/config/database.js';
 import { Lecture, User, QRSession } from '../src/models/index.js';
 import SessionEvidence from '../src/models/SessionEvidence.js';
 
-import * as service from '../src/services/lectureService.js';
+import * as service from '../src/services/lectureService.ts';
 
 const body = (changes = {}) => ({ lectureNumber: '1', lectureName: 'Physics', subject: 'Science',
   class: 'BSc', section: 'A', date: '2026-12-01', startTime: '09:00', endTime: '10:00', ...changes });
@@ -40,6 +40,10 @@ describe('lecture service with owned MongoDB and no HTTP server', { concurrency:
   test('foreign owners and ineligible students cannot read or mutate lectures; deletion retains identity', async () => {
     await assert.rejects(service.createLecture({ actor: student, body: body() }), { status: 403 });
     const row = await create();
+    assert.deepEqual([row.qrSessionActive, row.qrSessionStartTime, row.qrSessionEndTime, row.totalStudents,
+      row.presentStudents, row.absentStudents, row.attendanceRevision, row.__v], [false, null, null, 0, 0, 0, 0, 0]);
+    assert.ok(row.createdAt instanceof Date); assert.ok(row.updatedAt instanceof Date);
+    assert.equal('identityDay' in row, false); assert.equal('roster' in row, false);
     for (const operation of ['getLecture', 'updateLecture', 'deleteLecture']) {
       await assert.rejects(service[operation]({ actor: otherTeacher, lectureId: row._id, body: { subject: 'Math' } }), { status: 403 });
     }

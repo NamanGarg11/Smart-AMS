@@ -45,7 +45,7 @@ describe('QR and attendance query services without HTTP', { concurrency: false }
   const qrInput = (session, actorId = teacher._id) => ({ sessionId: session.sessionId, actorId });
 
   test('QR ownership and missing lecture precede live rendering and mutation', async () => {
-    const { refreshOwnedQR, stopOwnedQR, ownedQRStatus } = await import('../src/services/qrService.js');
+    const { refreshOwnedQR, stopOwnedQR, ownedQRStatus } = await import('../src/services/qrService.ts');
     const row = await lecture({ status: 'scheduled' });
     const { session } = await startSession(row._id, teacher._id);
     // Missing signing configuration would fail rendering if an unauthorized request reached it.
@@ -62,7 +62,7 @@ describe('QR and attendance query services without HTTP', { concurrency: false }
   });
 
   test('QR refresh and status retain display timing and count persisted session attendance', async () => {
-    const { refreshOwnedQR, ownedQRStatus } = await import('../src/services/qrService.js');
+    const { refreshOwnedQR, ownedQRStatus } = await import('../src/services/qrService.ts');
     const row = await lecture({ status: 'scheduled' });
     const { session } = await startSession(row._id, teacher._id);
     await record(row, { qrSessionId: session.sessionId });
@@ -80,7 +80,7 @@ describe('QR and attendance query services without HTTP', { concurrency: false }
   });
 
   test('expired QR status commits Stop and retained evidence remains token-free and idempotently stoppable', async () => {
-    const { ownedQRStatus, stopOwnedQR, refreshOwnedQR } = await import('../src/services/qrService.js');
+    const { ownedQRStatus, stopOwnedQR, refreshOwnedQR } = await import('../src/services/qrService.ts');
     const row = await lecture({ status: 'scheduled' });
     const { session } = await startSession(row._id, teacher._id);
     const endTime = new Date(Date.now() - 1);
@@ -103,7 +103,7 @@ describe('QR and attendance query services without HTTP', { concurrency: false }
   });
 
   test('QR Stop rolls back lifecycle changes if durable evidence cannot be written', async () => {
-    const { stopOwnedQR } = await import('../src/services/qrService.js');
+    const { stopOwnedQR } = await import('../src/services/qrService.ts');
     const row = await lecture({ status: 'scheduled' });
     const { session } = await startSession(row._id, teacher._id);
     await mongoose.connection.db.command({ collMod: 'sessionevidences', validator: { endedReason: { $exists: false } }, validationLevel: 'strict' });
@@ -116,7 +116,7 @@ describe('QR and attendance query services without HTTP', { concurrency: false }
   });
 
   test('student and teacher report paging uses full owner scope, deleted history and stable ObjectId order', async () => {
-    const { studentAttendanceReport, teacherAttendanceReport } = await import('../src/services/attendanceReportService.js');
+    const { studentAttendanceReport, teacherAttendanceReport } = await import('../src/services/attendanceReportService.ts');
     const rows = [await lecture({ deletedAt: new Date() }), await lecture(), await lecture({ teacherId: foreign._id }), await lecture()];
     const marks = [await record(rows[0]), await record(rows[1], { status: 'late' }), await record(rows[2])];
     const first = await studentAttendanceReport({ actor: teacher, studentId: student._id, query: { limit: '1' } });
@@ -136,7 +136,7 @@ describe('QR and attendance query services without HTTP', { concurrency: false }
   });
 
   test('lecture report uses frozen snapshots, absent rows, boundary evidence and feature eligibility', async () => {
-    const { lectureAttendanceReport } = await import('../src/services/attendanceReportService.js');
+    const { lectureAttendanceReport } = await import('../src/services/attendanceReportService.ts');
     const missing = new mongoose.Types.ObjectId();
     const row = await lecture({ roster: [...roster, { studentId: missing }] });
     const mark = await record(row, { status: 'late', acceptedAt: new Date('2026-12-01T10:00:00Z'), createdAt: new Date('2026-12-01T10:00:03Z') });
@@ -152,7 +152,7 @@ describe('QR and attendance query services without HTTP', { concurrency: false }
   });
 
   test('legacy and orphan history withholds filtered planner advice and retains unknown denominators', async () => {
-    const { studentAttendanceReport, teacherAttendanceReport, attendancePlannerReport, lectureAttendanceReport } = await import('../src/services/attendanceReportService.js');
+    const { studentAttendanceReport, teacherAttendanceReport, attendancePlannerReport, lectureAttendanceReport } = await import('../src/services/attendanceReportService.ts');
     await record(await lecture());
     const legacy = await lecture({ rosterFrozenAt: undefined, roster: undefined, subject: 'History' });
     await record(legacy);
@@ -173,7 +173,7 @@ describe('QR and attendance query services without HTTP', { concurrency: false }
   });
 
   test('audit query checks owner before filters and uses bounded stable history for the selected student', async () => {
-    const { attendanceAuditReport } = await import('../src/services/attendanceReportService.js');
+    const { attendanceAuditReport } = await import('../src/services/attendanceReportService.ts');
     const row = await lecture({ deletedAt: new Date() });
     const createdAt = new Date();
     const entries = await AttendanceAudit.create([1, 2, 3].map(revision => ({ attendanceId: new mongoose.Types.ObjectId(), lectureId: row._id,

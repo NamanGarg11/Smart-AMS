@@ -2,8 +2,8 @@ import { logFailure } from '../utils/errors.js';
 import { csrfFor, readSession, issueSession, sessionCookie, clearSessionCookie, limitAuthAttempt } from '../utils/browserSessions.js';
 import { admitRequest } from '../utils/requestQuota.js';
 import { sendTransactionFailure } from '../utils/transactions.js';
-import { registerAccount, loginAccount, logoutAccount, logoutAllAccounts, listAccountSessions, revokeAccountSession } from '../services/authService.js';
-import { requireRegistrationAllowed, teacherInvitationDenied } from '../services/teacherInvitationService.js';
+import { registerAccount, loginAccount, logoutAccount, logoutAllAccounts, listAccountSessions, revokeAccountSession } from '../services/authService.ts';
+import { requireRegistrationAllowed, teacherInvitationDenied } from '../services/teacherInvitationService.ts';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const userDTO = user => ({ id: user._id, name: user.name, email: user.email, employeeId: user.employeeId,

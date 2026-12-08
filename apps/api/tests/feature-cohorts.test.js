@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 import { fixtures } from './helpers/fixture.js';
-import { correctAttendance } from '../src/services/attendanceCorrectionService.js';
+import { correctAttendance } from '../src/services/attendanceCorrectionService.ts';
 import { Attendance } from '../src/models/index.js';
 import AttendanceAudit from '../src/models/AttendanceAudit.js';
 import { configureFeatures, attendanceOverridesEnabled } from '../src/config/features.js';

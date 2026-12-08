@@ -7,7 +7,7 @@ import { User } from '../src/models/index.js';
 import AuthSession from '../src/models/AuthSession.js';
 import { issueSession } from '../src/utils/browserSessions.js';
 
-import * as service from '../src/services/authService.js';
+import * as service from '../src/services/authService.ts';
 
 const body = (changes = {}) => ({ name: 'Synthetic Student', email: 'student@example.com', employeeId: 'S001',
   password: 'Synthetic123', role: 'student', department: 'Science', class: 'BSc', section: 'A', ...changes });

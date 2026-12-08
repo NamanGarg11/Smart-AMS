@@ -1,15 +1,17 @@
+import type { Schema, UserRecord, BrowserSession, IssuedSession, ResourceId, QueryInput } from '../types/internal.ts';
+import { errorDetails } from '../types/internal.ts';
 import bcrypt from 'bcryptjs';
 import { User } from '../models/index.js';
 import AuthSession from '../models/AuthSession.js';
 import { credentialTag, issueSession } from '../utils/browserSessions.js';
 import { reportOptions } from '../utils/reportQueries.js';
 import { runTransaction } from '../utils/transactions.js';
-import { requireRegistrationAllowed, findTeacherInvitation, consumeTeacherInvitation, teacherInvitationDenied } from './teacherInvitationService.js';
+import { requireRegistrationAllowed, findTeacherInvitation, consumeTeacherInvitation, teacherInvitationDenied } from './teacherInvitationService.ts';
 
 const DUMMY_HASH = '$2b$12$SSXSIb.TaghuB5R/JivisuDeNEBSAHab8WAREiN5v4dUsD4a57V2u';
-const fail = (status, message) => Object.assign(new Error(message), { status });
+const fail = (status: number, message: string) => Object.assign(new Error(message), { status });
 
-export async function registerAccount({ body, previousSession, teacherInvitesEnabled = false }) {
+export async function registerAccount({ body, previousSession, teacherInvitesEnabled = false }: { body: Schema['RegistrationInput']; previousSession?: BrowserSession | null; teacherInvitesEnabled?: boolean }): Promise<{ user: UserRecord; issued: IssuedSession }> {
   requireRegistrationAllowed(body, teacherInvitesEnabled);
   const { name, email, employeeId, password, department, class: userClass, section } = body;
   try {
@@ -26,12 +28,12 @@ export async function registerAccount({ body, previousSession, teacherInvitesEna
       return { user: user.toObject(), issued: { ...issued, record: issued.record.toObject() } };
     });
   } catch (error) {
-    if (body.role === 'teacher' && error.code === 11000) throw teacherInvitationDenied();
+    if (body.role === 'teacher' && errorDetails(error).code === 11000) throw teacherInvitationDenied();
     throw error;
   }
 }
 
-export async function loginAccount({ body: { email, password }, previousSession }) {
+export async function loginAccount({ body: { email, password }, previousSession }: { body: Schema['LoginInput']; previousSession?: BrowserSession | null }): Promise<{ user: UserRecord; issued: IssuedSession }> {
   const checked = await User.findOne({ email });
   const valid = await bcrypt.compare(password, checked?.password || DUMMY_HASH);
   if (!checked || !checked.isActive || !valid) throw fail(401, 'Invalid email or password');
@@ -45,18 +47,18 @@ export async function loginAccount({ body: { email, password }, previousSession 
   });
 }
 
-export async function logoutAccount({ userId, sessionId }) {
+export async function logoutAccount({ userId, sessionId }: { userId: ResourceId; sessionId: string }): Promise<void> {
   await AuthSession.updateOne({ _id: sessionId, userId, revokedAt: null }, { $set: { revokedAt: new Date() } });
 }
 
-export async function logoutAllAccounts({ userId }) {
+export async function logoutAllAccounts({ userId }: { userId: ResourceId }): Promise<void> {
   await runTransaction(User.db, async transaction => {
     await User.updateOne({ _id: userId }, { $inc: { sessionVersion: 1 } }, { session: transaction });
     await AuthSession.updateMany({ userId, revokedAt: null }, { $set: { revokedAt: new Date() } }, { session: transaction });
   });
 }
 
-export async function listAccountSessions({ user, currentSessionId, query }) {
+export async function listAccountSessions({ user, currentSessionId, query }: { user: UserRecord; currentSessionId: string; query: QueryInput }) {
   const { page, limit } = reportOptions(query);
   const now = new Date();
   const filter = { userId: user._id, sessionVersion: user.sessionVersion || 0, revokedAt: null,
@@ -70,7 +72,7 @@ export async function listAccountSessions({ user, currentSessionId, query }) {
   pagination: { current: page, pages: Math.ceil(total / limit), total } };
 }
 
-export async function revokeAccountSession({ userId, sessionId, currentSessionId }) {
+export async function revokeAccountSession({ userId, sessionId, currentSessionId }: { userId: ResourceId; sessionId: string; currentSessionId: string }): Promise<boolean> {
   const row = await AuthSession.findOneAndUpdate({ publicId: sessionId, userId, revokedAt: null },
     { $set: { revokedAt: new Date() } }, { new: true });
   if (!row) throw fail(404, 'Session not found');

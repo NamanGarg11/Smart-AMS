@@ -5,7 +5,7 @@ import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import connectDB from '../src/config/database.js';
 import { Attendance, Lecture, QRSession, User } from '../src/models/index.js';
-import { recordAttendance } from '../src/services/attendanceService.js';
+import { recordAttendance } from '../src/services/attendanceService.ts';
 import { deriveQR } from '../src/utils/qrProtocol.js';
 import { startSession, stopSession } from '../src/utils/sessionLifecycle.js';
 

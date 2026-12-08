@@ -1,5 +1,5 @@
 import { logFailure } from '../utils/errors.js';
-import { refreshOwnedQR, stopOwnedQR, ownedQRStatus } from '../services/qrService.js';
+import { refreshOwnedQR, stopOwnedQR, ownedQRStatus } from '../services/qrService.ts';
 import { sendTransactionFailure } from '../utils/transactions.js';
 
 // @desc    Refresh QR token (called every 6 seconds)

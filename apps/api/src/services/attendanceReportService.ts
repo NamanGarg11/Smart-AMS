@@ -1,3 +1,6 @@
+import type { Actor, QueryInput, ResourceId, Features, NativeLectureAttendancePage, NativeStudentPage, NativeTeacherPage, AuditRecord, Pagination, Schema } from '../types/internal.ts';
+import type { AttendancePlannerInput } from '../utils/attendancePlanner.ts';
+import { errorDetails } from '../types/internal.ts';
 import { attendanceOverridesEnabled } from '../config/features.js';
 import { Attendance, Lecture, User } from '../models/index.js';
 import SessionEvidence from '../models/SessionEvidence.js';
@@ -5,35 +8,35 @@ import AttendanceAudit from '../models/AttendanceAudit.js';
 import { studentReport, teacherReport, boundaryReview, reportOptions } from '../utils/reportQueries.js';
 import { planAttendance } from '../utils/attendancePlanner.ts';
 
-const rejected = (status, message) => Object.assign(new Error(message), { code: 'REPORT_ACCESS_REJECTED', status });
+const rejected = (status: number, message: string) => Object.assign(new Error(message), { code: 'REPORT_ACCESS_REJECTED', status });
 // Only errors from input parsers are approved for the transport's validation response.
-function queryOptions(query) {
+function queryOptions(query: QueryInput) {
   try { return reportOptions(query); }
   catch (error) {
-    if (error.status === 400) error.code = 'REPORT_QUERY_REJECTED';
+    if (errorDetails(error).status === 400) errorDetails(error).code = 'REPORT_QUERY_REJECTED';
     throw error;
   }
 }
-function plannerForecast(input) {
+function plannerForecast(input: AttendancePlannerInput) {
   try { return planAttendance(input); }
   catch (error) {
-    if (error.status === 400) error.code = 'REPORT_QUERY_REJECTED';
+    if (errorDetails(error).status === 400) errorDetails(error).code = 'REPORT_QUERY_REJECTED';
     throw error;
   }
 }
 
-export async function studentAttendanceReport({ actor, studentId, query }) {
+export async function studentAttendanceReport({ actor, studentId, query }: { actor: Actor; studentId?: ResourceId; query: QueryInput }): Promise<NativeStudentPage> {
   const target = studentId ? await User.findById(studentId).select('class section').lean() : actor;
   queryOptions(query);
-  return studentReport(actor, target || { _id: studentId }, query);
+  return studentReport(actor, target || { _id: studentId! }, query);
 }
 
-export async function teacherAttendanceReport({ actor, query }) {
+export async function teacherAttendanceReport({ actor, query }: { actor: Actor; query: QueryInput }): Promise<NativeTeacherPage> {
   queryOptions(query);
   return teacherReport(actor, query);
 }
 
-export async function lectureAttendanceReport({ actorId, lectureId, attendanceOverrides, features = { attendanceOverrides } }) {
+export async function lectureAttendanceReport({ actorId, lectureId, attendanceOverrides, features = { attendanceOverrides } }: { actorId: ResourceId; lectureId: ResourceId; attendanceOverrides?: boolean; features?: Features }): Promise<NativeLectureAttendancePage> {
   const lecture = await Lecture.findById(lectureId);
   if (!lecture) throw rejected(404, 'Lecture not found');
   if (!lecture.teacherId.equals(actorId)) throw rejected(403, 'Access denied');
@@ -42,7 +45,7 @@ export async function lectureAttendanceReport({ actorId, lectureId, attendanceOv
   const bySession = new Map(evidence.map(row => [row._id, row]));
   const byStudent = new Map(records.map(row => [row.studentId.toString(), row]));
   const known = Boolean(lecture.rosterFrozenAt);
-  const roster = known ? lecture.roster : records.map(row => ({ studentId: row.studentId,
+  const roster = known ? lecture.roster! : records.map(row => ({ studentId: row.studentId,
     name: row.studentName, employeeId: row.studentEmployeeId, email: null }));
   const attendance = roster.map(student => {
     const record = byStudent.get(student.studentId.toString());
@@ -50,7 +53,7 @@ export async function lectureAttendanceReport({ actorId, lectureId, attendanceOv
       status: record?.status || 'absent', markedAt: record?.markedAt || null, markedBy: record?.markedBy || null,
       revision: record ? record.revision || 0 : null,
       lastCorrectedAt: record?.lastCorrectedAt || null,
-      boundaryReview: boundaryReview(record, bySession.get(record?.qrSessionId)) };
+      boundaryReview: boundaryReview(record, bySession.get(record?.qrSessionId!)) };
   });
   const presentCount = attendance.filter(row => row.status === 'present').length;
   const lateCount = attendance.filter(row => row.status === 'late').length;
@@ -68,7 +71,7 @@ export async function lectureAttendanceReport({ actorId, lectureId, attendanceOv
   };
 }
 
-export async function attendancePlannerReport({ actor, query }) {
+export async function attendancePlannerReport({ actor, query }: { actor: Actor; query: QueryInput }): Promise<{ forecast: Schema['AttendanceForecast']; coverage: Schema['AttendanceHistoryCoverage']; assumptions: string[] }> {
   queryOptions({ subject: query.subject, limit: '1' });
   // Client-supplied identities/counts never establish the historical input.
   const report = await studentReport(actor, actor, { subject: query.subject, limit: '1' });
@@ -86,7 +89,7 @@ export async function attendancePlannerReport({ actor, query }) {
       'Forecast only; follow your institution\'s attendance rules'] };
 }
 
-export async function attendanceAuditReport({ actorId, lectureId, studentId, query }) {
+export async function attendanceAuditReport({ actorId, lectureId, studentId, query }: { actorId: ResourceId; lectureId: ResourceId; studentId: ResourceId; query: QueryInput }): Promise<{ entries: AuditRecord[]; pagination: Pagination }> {
   const lecture = await Lecture.findById(lectureId).select('teacherId');
   if (!lecture) throw rejected(404, 'Lecture not found');
   if (!lecture.teacherId.equals(actorId)) throw rejected(403, 'Access denied');

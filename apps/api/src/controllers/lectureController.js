@@ -1,7 +1,7 @@
 import { isLectureIdentityDuplicate } from '../utils/lectureIdentity.js';
 import { sendTransactionFailure } from '../utils/transactions.js';
 import { logFailure, sendServerFailure } from '../utils/errors.js';
-import * as lectures from '../services/lectureService.js';
+import * as lectures from '../services/lectureService.ts';
 
 function domainFailure(res, error) {
   if (error.code !== 'LECTURE_REJECTED') return false;

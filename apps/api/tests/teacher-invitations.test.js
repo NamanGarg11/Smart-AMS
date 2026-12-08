@@ -10,9 +10,9 @@ import { User } from '../src/models/index.js';
 import AuthSession from '../src/models/AuthSession.js';
 import AuthAttempt from '../src/models/AuthAttempt.js';
 import { issueSession } from '../src/utils/browserSessions.js';
-import { registerAccount } from '../src/services/authService.js';
+import { registerAccount } from '../src/services/authService.ts';
 
-import * as invitations from '../src/services/teacherInvitationService.js';
+import * as invitations from '../src/services/teacherInvitationService.ts';
 const claims = (changes = {}) => ({ email: 'invited@example.com', employeeId: 'T900', department: 'Science',
   issuerIdentity: 'Synthetic Registrar', lifetimeHours: 24, ...changes });
 const body = (changes = {}) => ({ name: 'Synthetic Teacher', email: 'invited@example.com', employeeId: 'T900',
@@ -31,6 +31,19 @@ test('invitation preparation canonicalizes identity and generates a hash-only bo
   for (const changes of [{ email: false }, { email: 'not-an-email' }, { employeeId: 'invalid id' },
     { department: '' }, { issuerIdentity: '' }, { lifetimeHours: 0 }, { lifetimeHours: 169 }, { lifetimeHours: 1.5 }]) {
     assert.throws(() => invitations.prepareTeacherInvitation(claims(changes)));
+  }
+});
+
+test('issuer and model both accept long TLDs and plus-addressing and reject malformed or oversized email', async () => {
+  for (const email of ['teacher@example.education', 'teacher+science@example.edu']) {
+    const prepared = invitations.prepareTeacherInvitation(claims({ email }));
+    assert.equal(prepared.record.email, email);
+    await new User(body({ email })).validate();
+  }
+  for (const email of ['invalid', 'teacher@', 'teacher@@example.edu', 'teacher@example..edu',
+    'x'.repeat(65) + '@example.edu', 'a@' + 'b'.repeat(63) + '.' + 'c'.repeat(63) + '.' + 'd'.repeat(63) + '.' + 'e'.repeat(63)]) {
+    assert.throws(() => invitations.prepareTeacherInvitation(claims({ email })));
+    await assert.rejects(new User(body({ email })).validate(), { name: 'ValidationError' });
   }
 });
 
@@ -149,5 +162,24 @@ describe('teacher invitation acceptance on owned MongoDB and HTTP', { concurrenc
     assert.equal(await User.countDocuments(), 1); assert.equal((await User.findById(existing._id)).role, 'student');
     assert.equal((await mongoose.connection.collection('teacherinvitations').findOne()).consumedAt, undefined);
     assert.equal(await AuthSession.countDocuments({ userId: { $ne: null } }), 0);
+  });
+
+  test('real activation accepts long TLDs and plus-addressing while normalized student aliases remain unique', async () => {
+    for (const [email, employeeId] of [['teacher@example.education', 'T901'], ['teacher+science@example.edu', 'T902']]) {
+      const { token } = await invite({ email, employeeId });
+      const accepted = await request(body({ email, employeeId, inviteToken: token }));
+      assert.equal(accepted.response.status, 201);
+      assert.equal(accepted.result.data.user.email, email);
+      assert.equal((await User.findById(accepted.result.data.user.id)).email, email);
+    }
+    const first = await request(body({ role: 'student', email: 'First.Last+science@googlemail.com', employeeId: 'S901', class: 'BSc', section: 'A' }));
+    assert.equal(first.response.status, 201); assert.equal(first.result.data.user.email, 'firstlast@gmail.com');
+    const duplicate = await request(body({ role: 'student', email: 'first.last@gmail.com', employeeId: 'S902', class: 'BSc', section: 'A' }));
+    assert.equal(duplicate.response.status, 400); assert.equal(duplicate.result.message, 'Account already exists');
+    const aliasInvitation = await invite({ email: 'first.last+teacher@googlemail.com', employeeId: 'S901' });
+    const teacherCollision = await request(body({ email: 'firstlast@gmail.com', employeeId: 'S901', inviteToken: aliasInvitation.token }));
+    assert.equal(teacherCollision.response.status, 403); assert.equal(teacherCollision.result.message, denied.message);
+    assert.equal((await mongoose.connection.collection('teacherinvitations').findOne({ _id: aliasInvitation.record._id })).consumedAt, undefined);
+    assert.equal(await User.countDocuments(), 3);
   });
 });

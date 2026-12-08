@@ -1,5 +1,6 @@
 import mongoose from '../config/mongoose.js';
 import bcrypt from 'bcryptjs';
+import { isAccountEmail } from '../utils/accountIdentity.ts';
 
 const userSchema = new mongoose.Schema({
   sessionVersion: { type: Number, default: 0 },
@@ -18,7 +19,7 @@ const userSchema = new mongoose.Schema({
     unique: true,
     lowercase: true,
     trim: true,
-    match: [/^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/, 'Please enter a valid email']
+    validate: { validator: isAccountEmail, message: 'Please enter a valid email' }
   },
   
   employeeId: {

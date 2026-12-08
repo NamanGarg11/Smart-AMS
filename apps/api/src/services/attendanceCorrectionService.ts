@@ -1,12 +1,13 @@
+import type { Schema, ResourceId, Features, AttendanceRecord, AuditSnapshot, NativeCorrectedAttendance } from '../types/internal.ts';
 import { attendanceOverridesEnabled } from '../config/features.js';
 import { Attendance, Lecture } from '../models/index.js';
 import AttendanceAudit from '../models/AttendanceAudit.js';
 import { runTransaction } from '../utils/transactions.js';
 
-const fail = (status, message) => Object.assign(new Error(message), { status });
-const snapshot = row => row ? { status: row.status, revision: row.revision || 0, markedBy: row.markedBy, markedAt: row.markedAt } : null;
+const fail = (status: number, message: string) => Object.assign(new Error(message), { status });
+const snapshot = (row: AttendanceRecord | null): AuditSnapshot | null => row ? { status: row.status, revision: row.revision || 0, markedBy: row.markedBy, markedAt: row.markedAt } : null;
 
-function input(body) {
+function input(body: Schema['AttendanceCorrectionInput']): Schema['AttendanceCorrectionInput'] {
   if (!body || Array.isArray(body) || typeof body !== 'object' ||
       Object.keys(body).some(key => !['status', 'reason', 'expectedRevision'].includes(key)) ||
       !['present', 'absent', 'late'].includes(body.status) || typeof body.reason !== 'string' ||
@@ -17,7 +18,7 @@ function input(body) {
   return { ...body, reason: body.reason.trim() };
 }
 
-export async function correctAttendance({ actorId, lectureId, studentId, submittedBody, requestId, features }) {
+export async function correctAttendance({ actorId, lectureId, studentId, submittedBody, requestId, features }: { actorId: ResourceId; lectureId: ResourceId; studentId: ResourceId; submittedBody: Schema['AttendanceCorrectionInput']; requestId: string; features: Features }): Promise<NativeCorrectedAttendance> {
   const { status, reason, expectedRevision } = input(submittedBody);
   return runTransaction(Attendance.db, async session => {
     const lecture = await Lecture.findById(lectureId).session(session);
@@ -27,7 +28,7 @@ export async function correctAttendance({ actorId, lectureId, studentId, submitt
       throw fail(409, 'This lecture has no editable frozen roster');
     }
     if (!attendanceOverridesEnabled(features, lecture)) throw fail(404, 'Attendance corrections are not enabled');
-    const student = lecture.roster.find(student => student.studentId.equals(studentId));
+    const student = lecture.roster!.find(student => student.studentId.equals(studentId));
     if (!student) throw fail(403, 'Student is not in this lecture\'s eligible roster');
     const key = { lectureId: lecture._id, studentId: student.studentId };
     const existing = await Attendance.findOne(key).session(session);
@@ -56,7 +57,9 @@ export async function correctAttendance({ actorId, lectureId, studentId, submitt
     }
     await AttendanceAudit.create([{ attendanceId: corrected._id, ...key, actorId,
       reason, requestId, before, after: snapshot(corrected), createdAt: now }], { session });
-    return { id: corrected._id, status: corrected.status, source: corrected.source,
-      revision: corrected.revision, lastCorrectedAt: corrected.lastCorrectedAt };
+    // Both successful writes above set status/correction time and establish the
+    // incremented revision. These assertions describe that write postcondition.
+    return { id: corrected._id, status: corrected.status!, source: corrected.source,
+      revision: corrected.revision!, lastCorrectedAt: corrected.lastCorrectedAt! };
   });
 }

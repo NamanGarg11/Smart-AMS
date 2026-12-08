@@ -1,6 +1,6 @@
 import { logFailure } from '../utils/errors.js';
-import { recordAttendance } from '../services/attendanceService.js';
-import { studentAttendanceReport, lectureAttendanceReport, teacherAttendanceReport, attendancePlannerReport } from '../services/attendanceReportService.js';
+import { recordAttendance } from '../services/attendanceService.ts';
+import { studentAttendanceReport, lectureAttendanceReport, teacherAttendanceReport, attendancePlannerReport } from '../services/attendanceReportService.ts';
 import { serializeAttendanceMark } from '../utils/attendanceMark.ts';
 
 // @desc    Mark attendance by scanning QR code

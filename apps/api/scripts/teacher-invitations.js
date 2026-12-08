@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
-import { prepareTeacherInvitation, validateTeacherInvitation } from '../src/services/teacherInvitationService.js';
+import { prepareTeacherInvitation, validateTeacherInvitation } from '../src/services/teacherInvitationService.ts';
 
 function options(args) {
   const result = { apply: false };

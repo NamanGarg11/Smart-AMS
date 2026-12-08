@@ -1,4 +1,5 @@
 import { body, validationResult } from 'express-validator';
+import { isAccountEmail } from '../utils/accountIdentity.ts';
 
 // Handle validation errors
 export const handleValidationErrors = (req, res, next) => {
@@ -41,7 +42,7 @@ export const validateUserRegistration = [
     .trim()
     .isLength({ max: 254 })
     .withMessage('Email must not exceed 254 characters')
-    .isEmail()
+    .custom(isAccountEmail)
     .normalizeEmail()
     .withMessage('Please provide a valid email address'),
     
@@ -100,7 +101,7 @@ export const validateUserLogin = [
     .trim()
     .isLength({ max: 254 })
     .withMessage('Email must not exceed 254 characters')
-    .isEmail()
+    .custom(isAccountEmail)
     .normalizeEmail()
     .withMessage('Please provide a valid email address'),
     
