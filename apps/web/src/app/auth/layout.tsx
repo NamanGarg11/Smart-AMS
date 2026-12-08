@@ -6,5 +6,5 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default function PrivateLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return <div id="main-content" tabIndex={-1}>{children}</div>;
 }

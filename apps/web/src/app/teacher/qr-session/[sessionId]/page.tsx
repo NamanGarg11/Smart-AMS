@@ -40,7 +40,7 @@ export default function QRSessionPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gray-900 flex items-center justify-center">
+      <div id="main-content" tabIndex={-1} className="min-h-screen bg-gray-900 flex items-center justify-center">
         <div className="text-white text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white mx-auto mb-4"></div>
           <p>Loading QR session...</p>
@@ -51,7 +51,7 @@ export default function QRSessionPage() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gray-900 flex items-center justify-center">
+      <div id="main-content" tabIndex={-1} className="min-h-screen bg-gray-900 flex items-center justify-center">
         <div className="text-white text-center">
           <div className="text-4xl mb-4">❌</div>
           <h1 className="text-xl font-bold mb-2">Session Error</h1>
@@ -62,5 +62,5 @@ export default function QRSessionPage() {
     );
   }
 
-  return <QRDisplay key={sessionId} sessionId={sessionId} initialData={sessionData} />;
+  return <div id="main-content" tabIndex={-1}><QRDisplay key={sessionId} sessionId={sessionId} initialData={sessionData} /></div>;
 }

@@ -56,7 +56,7 @@ export default function SessionsPage() {
 
   return <div className="min-h-screen bg-gray-50 text-gray-900">
     <Navigation />
-    <div className="mx-auto max-w-3xl px-4 py-8">
+    <div id="main-content" tabIndex={-1} className="mx-auto max-w-3xl px-4 py-8">
       <h1 className="text-3xl font-semibold">Your sessions</h1>
       <p className="mt-2 text-sm text-gray-600">Review active sign-ins and revoke access you no longer need. Device names and location are not collected here.</p>
       <p className="mt-2 text-sm text-gray-600">Sessions expire after seven days without activity or thirty days after sign-in. Closing a browser does not sign you out.</p>
@@ -68,7 +68,7 @@ export default function SessionsPage() {
           <p className="font-medium">{session.current ? 'This session' : 'Another session'}</p>
           <p className="mt-1 text-sm text-gray-600">Signed in {new Date(session.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</p>
           <p className="text-sm text-gray-600">Last activity {new Date(session.lastSeenAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</p>
-          <button type="button" disabled={busy} aria-label={`Sign out session ${session.id}`} onClick={() => void revoke(session.id)} className={`${button} mt-3`}>Sign out {session.current ? 'this session' : 'session'}</button>
+          <button type="button" disabled={busy} aria-label={`Sign out ${session.current ? 'this session' : 'session'} ${session.id}`} onClick={() => void revoke(session.id)} className={`${button} mt-3`}>Sign out {session.current ? 'this session' : 'session'}</button>
         </li>)}
       </ul>}
       {pages > 1 && <div className="my-4 flex flex-wrap items-center gap-3 text-sm">

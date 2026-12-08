@@ -86,7 +86,7 @@ export default function CreateLecturePage() {
     <div className="min-h-screen bg-[#0a0b14] text-gray-100">
       <Navigation />
       
-      <div className="max-w-6xl mx-auto py-8 px-6">
+      <div id="main-content" tabIndex={-1} className="max-w-6xl mx-auto py-8 px-6">
         <h1 className="mb-6 text-3xl font-bold text-white">Create New Lecture</h1>
         <div className="bg-[#1e1f36] border border-[#2a2b45] shadow-xl rounded-2xl overflow-hidden">
           <form onSubmit={handleSubmit} aria-busy={isSubmitting} aria-describedby={error ? 'lecture-error' : undefined} className="p-8 space-y-8">

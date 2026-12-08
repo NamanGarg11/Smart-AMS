@@ -42,7 +42,7 @@ export default function StudentLecturesPage() {
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900">
       <Navigation />
-      <div className="max-w-7xl mx-auto p-4 sm:p-6">
+      <div id="main-content" tabIndex={-1} className="max-w-7xl mx-auto p-4 sm:p-6">
         <div className="flex flex-wrap gap-4 items-center justify-between mb-8">
           <div><h1 className="text-3xl font-bold">My Lectures</h1><p className="mt-2 text-gray-600">View your class schedule and upcoming lectures</p></div>
           <Link href="/student/scan" className={linkStyle}>📱 Scan QR Code</Link>

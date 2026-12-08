@@ -59,7 +59,7 @@ export default function StudentDashboard() {
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900">
       <Navigation />
-      <div className="max-w-7xl mx-auto p-4 sm:p-6">
+      <div id="main-content" tabIndex={-1} className="max-w-7xl mx-auto p-4 sm:p-6">
         <header className="mb-8"><h1 className="text-3xl font-bold">Student Dashboard</h1>
           <p className="mt-2 text-gray-600">Welcome back, {user.name}! Track your attendance and scan QR codes.</p>
           <p className="mt-2 text-sm text-gray-600">{user.class} - Section {user.section} • {user.department}</p>

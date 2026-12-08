@@ -28,7 +28,7 @@ export default function ScanPage() {
     <div className="min-h-screen bg-gray-50">
       <Navigation />
       
-      <div className="max-w-4xl mx-auto py-6 sm:px-6 lg:px-8">
+      <div id="main-content" tabIndex={-1} className="max-w-4xl mx-auto py-6 sm:px-6 lg:px-8">
         <div className="px-4 py-6 sm:px-0">
           <div className="mb-8">
             <div className="flex items-center justify-between">

@@ -40,7 +40,7 @@ export function Navigation() {
   const links = isTeacher ? teacherLinks : studentLinks;
 
   return (
-    <nav className="border-b border-gray-800 bg-[#0f0f1a] text-gray-200">
+    <nav aria-label="Account navigation" className="border-b border-gray-800 bg-[#0f0f1a] text-gray-200">
       <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
         {/* Left side - Logo + Links */}
         <div className="flex min-w-0 flex-wrap items-center gap-4">
@@ -99,7 +99,7 @@ export function Navigation() {
               href={link.href}
               className={`block px-3 py-2 text-base font-medium rounded-md ${
                 pathname === link.href
-                  ? "text-purple-400 bg-purple-900"
+                  ? "text-purple-200 bg-purple-900"
                   : "text-gray-400 hover:text-white hover:bg-gray-800"
               }`}
             >

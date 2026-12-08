@@ -173,14 +173,14 @@ export function QRDisplay({ sessionId, initialData }: QRDisplayProps) {
         <div className="space-y-3 mb-6">
           <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
             <span className="text-sm font-medium text-gray-700">Session Time:</span>
-            <span className={`text-sm font-mono ${timeRemaining > 30000 ? 'text-green-600' : timeRemaining > 10000 ? 'text-yellow-600' : 'text-red-600'}`}>
+            <span className={`text-sm font-mono ${timeRemaining > 30000 ? 'text-green-800' : timeRemaining > 10000 ? 'text-yellow-800' : 'text-red-700'}`}>
               {formatTime(timeRemaining)}
             </span>
           </div>
           
           <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
             <span className="text-sm font-medium text-gray-700">Status:</span>
-            <span className={`text-sm font-medium ${active ? 'text-green-600' : 'text-red-600'}`}>
+            <span className={`text-sm font-medium ${active ? 'text-green-800' : 'text-red-700'}`}>
               {active ? '🟢 ACTIVE' : '🔴 EXPIRED'}
             </span>
           </div>

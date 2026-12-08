@@ -82,11 +82,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   let content = children;
-  if (privatePage && isLoading) content = <div role="status" className="p-8 text-center">Checking your session…</div>;
-  else if (privatePage && !user) content = <div className="mx-auto max-w-xl p-8 text-center">
+  if (privatePage && isLoading) content = <main id="main-content" tabIndex={-1} role="status" className="p-8 text-center">Checking your session…</main>;
+  else if (privatePage && !user) content = <main id="main-content" tabIndex={-1} className="mx-auto max-w-xl p-8 text-center">
     {authError ? <><p role="alert">{authError}</p><button type="button" onClick={() => void checkAuth()} className="mt-4 min-h-11 rounded-md bg-blue-700 px-4 text-white focus-visible:outline-2 focus-visible:outline-blue-400">Retry session</button></> :
       <><p className="mb-4">Sign in to continue. Previous bearer-token sessions have been retired.</p><Link href="/auth/login" className="text-blue-400 underline">Sign in</Link></>}
-  </div>;
+  </main>;
   else if (privatePage && user && authError) content = <><div role="alert" className="border-b border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">{authError} <button type="button" onClick={() => void checkAuth()} className="ml-2 underline">Retry session</button></div>{children}</>;
 
   return <AuthContext.Provider value={{ user, isLoading, authError,

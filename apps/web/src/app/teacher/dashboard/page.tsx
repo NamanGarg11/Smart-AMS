@@ -40,7 +40,7 @@ export default function TeacherDashboard() {
   return (
     <div className="min-h-screen bg-black text-white">
       <Navigation />
-      <div className="max-w-7xl mx-auto p-6 min-w-0">
+      <div id="main-content" tabIndex={-1} className="max-w-7xl mx-auto p-6 min-w-0">
         <div className="flex flex-wrap gap-4 items-center justify-between mb-8">
           <div>
             <h1 className="text-2xl font-bold mb-1">Welcome back 👋 {user.name}</h1>

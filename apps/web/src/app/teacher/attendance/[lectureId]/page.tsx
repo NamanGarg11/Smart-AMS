@@ -108,7 +108,7 @@ export default function LectureAttendancePage() {
     return (
       <div className={`${styles.page} min-h-screen bg-gray-50`}>
         <Navigation />
-        <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+        <div id="main-content" tabIndex={-1} className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
           <div role="status" className="flex items-center justify-center py-12">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
             <span className="ml-2">Loading attendance data...</span>
@@ -122,7 +122,7 @@ export default function LectureAttendancePage() {
     return (
       <div className={`${styles.page} min-h-screen bg-gray-50`}>
         <Navigation />
-        <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+        <div id="main-content" tabIndex={-1} className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
           <div className="text-center py-12">
             <div className="text-4xl mb-4">❌</div>
             <h1 className="text-xl font-semibold text-gray-900">{currentError?.notFound ? 'Lecture not found' : 'Unable to load attendance'}</h1>
@@ -144,7 +144,7 @@ export default function LectureAttendancePage() {
     <div className={`${styles.page} min-h-screen bg-gray-50`}>
       <Navigation />
       
-      <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
+      <div id="main-content" tabIndex={-1} className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
         <div className="px-4 py-6 sm:px-0">
           {/* Header */}
           <div className="mb-8">
@@ -242,7 +242,7 @@ export default function LectureAttendancePage() {
                       id="attendance-status-filter"
                       value={filter}
                       onChange={(e) => setFilter(e.target.value as typeof filter)}
-                      className="px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="bg-white text-gray-900 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                     >
                       <option value="all">All Students ({attendanceData.statistics.totalStudents ?? 'unknown roster'})</option>
                       <option value="present">Present ({attendanceData.statistics.presentCount})</option>
@@ -350,7 +350,7 @@ export default function LectureAttendancePage() {
                               {new Date(record.markedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false })} IST
                             </div>
                           ) : (
-                            <span className="text-sm text-gray-400">Not marked</span>
+                            <span className="text-sm text-gray-600">Not marked</span>
                           )}
                         </td>
                         <td className={`${styles.actions} px-6 py-4`}>

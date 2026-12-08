@@ -8,7 +8,7 @@ export const metadata = publicMetadata('/about', 'About Smart Attendance', 'Lear
 
 export default function About() {
   return <><Navbar />
-    <section className="mx-auto max-w-4xl px-6 pb-12 pt-32 text-center">
+    <section id="main-content" tabIndex={-1} className="mx-auto max-w-4xl px-6 pb-12 pt-32 text-center">
       <h1 className="text-4xl font-extrabold tracking-tight md:text-6xl">About Smart Attendance</h1>
       <p className="mt-7 text-xl leading-relaxed text-gray-300">Smart Attendance is a lecture attendance application for teachers and students.</p>
       <p className="mt-5 text-lg leading-relaxed text-gray-400">It brings QR sessions, frozen lecture rosters, attendance history and reports into a shared workflow. Students can also explore attendance forecasts without changing their records.</p>

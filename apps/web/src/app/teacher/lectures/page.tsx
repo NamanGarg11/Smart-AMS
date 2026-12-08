@@ -81,7 +81,7 @@ export default function TeacherLecturesPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 text-gray-100">
       <Navigation />
-      <div className="max-w-7xl mx-auto px-6 py-8 min-w-0">
+      <div id="main-content" tabIndex={-1} className="max-w-7xl mx-auto px-6 py-8 min-w-0">
         <div className="flex flex-wrap gap-4 items-center justify-between mb-6">
           <h1 className="text-2xl font-bold">My Lectures</h1>
           <Link href="/teacher/create-lecture" className={`${linkStyle} bg-purple-700`}><Plus className="w-4 h-4 mr-2" />New Lecture</Link>

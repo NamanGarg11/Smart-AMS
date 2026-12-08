@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { QrCode, ClipboardList, BarChart3 } from 'lucide-react';
 
 export default function AttendanceHero() {
-  return <section className="relative overflow-hidden bg-gradient-to-b from-purple-950/30 to-background px-6 pb-16 pt-32 text-center">
+  return <section id="main-content" tabIndex={-1} className="relative overflow-hidden bg-gradient-to-b from-purple-950/30 to-background px-6 pb-16 pt-32 text-center">
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(#a855f722_1px,transparent_1px)] [background-size:24px_24px]" />
     <div className="relative mx-auto max-w-5xl">
       <h1 className="mx-auto max-w-4xl text-4xl font-bold leading-tight tracking-tight md:text-6xl">Smart Attendance for everyday lectures</h1>
