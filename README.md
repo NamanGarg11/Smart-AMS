@@ -1,8 +1,25 @@
 # Smart Attendance
 
-Next.js frontend and Express/Mongoose backend. Start with [PLAN.md](PLAN.md) for milestones and open decisions, [the ADR index](docs/adr/README.md) for architecture, and [execution details](docs/EXECUTION.md) for remaining work.
+Next.js frontend and Express/Mongoose backend. Start with [current implementation and acceptance status](docs/IMPLEMENTATION-STATUS.md), [PLAN.md](PLAN.md) for milestones/open decisions, [the ADR index](docs/adr/README.md) for architecture, and [execution details](docs/EXECUTION.md) for verification and rollback.
 
 Application code lives in `apps/api` and `apps/web`, following the CPMS Platform `apps/` convention. See [the repository structure](docs/STRUCTURE.md) for folder responsibilities, command shortcuts and deployment path changes.
+
+## Current status — 2026-12-09
+
+All 27 existing business API operations have canonical contracts/generated DTOs. All seven Express-free use-case services are now strictly checked native TypeScript; models/controllers and selected helpers intentionally remain JavaScript behind private boundaries. Reports/planner, audited corrections, sessions/CSRF, in-flight admission/cohort controls, default-off teacher invitations, forms/navigation/QR/scanner/pagination/CSV and automated accessibility/public lab checks are delivered.
+
+The [report-query follow-up](docs/verification/STUDENT-REPORT-QUERY.md) removes
+per-lecture attendance lookups and keeps report reads consistent during Stop and
+corrections. The [lecture-read follow-up](docs/verification/LECTURE-READ-CPU.md)
+reduces measured page-read CPU by about 71% while preserving legacy casts and
+DTOs. Fresh API **425/425**, web **14/14**, contract/type/lint and **95/95
+production browser** checks pass, using the unchanged configured frontend build.
+The interrupted sustained run completed its fifteen-minute clean interval but
+failed arrival/failure budgets; the later thirty-second calibration also failed.
+**The 1,000-user capacity target is not yet proven.** Target hardware/hosting
+and budget remain unspecified; all failed observations are retained.
+
+[Earlier integration](docs/verification/FINAL-INTEGRATION.md) records API **411/411**, web **14/14**, contract/type/strict-lint/build, all **95 production browser checks**, production-only native service imports and zero-vulnerability API/web audits. CI now runs production browser/lab checks and retains artifacts; hosted execution remains pending until push. An earlier full-volume classroom burst passed its gates with 1,000/1,000 accepted/durable scans before the query/CPU follow-ups; [current evidence and limits](docs/IMPLEMENTATION-STATUS.md#current-local-verification) keep sustained/managed-topology acceptance open. Composite milestones/release, manual accessibility/field vitals, live migration/recovery and institutional/privacy/provenance decisions remain open. `releaseCapacityProven=false`.
 
 ## Setup
 
@@ -16,15 +33,17 @@ npm run setup
 
 Alternatively, install them separately from the root with `npm ci --prefix apps/api` and `npm ci --prefix apps/web`.
 
-The API requires Node 22.18.0 or later in the 22.x line, or Node >=24.0.0, for default native TypeScript stripping; CI remains pinned to Node 22.23.5. The planner runs directly from `.ts` source without a loader or build. Type checking is a separate development/CI step; production installs may omit dev dependencies. See [typed planner verification](docs/verification/TYPED-PLANNER.md) for the bounded conversion and runtime constraints.
+The API requires Node 22.18.0 or later in the 22.x line, or Node >=24.0.0, for default native TypeScript stripping; CI remains pinned to Node 22.23.5. All seven services and typed planner/mark helpers run directly from `.ts` source without a loader or build. Type checking is a separate development/CI step; production installs may omit dev dependencies. See [typed service verification](docs/verification/TYPED-SERVICES.md) for the strict boundary and runtime constraints.
 
-Copy each application's `.env.example` to `.env` or `.env.local` as appropriate and replace placeholders locally. Never commit real credentials. The application database must be a MongoDB replica set: stopping a QR session updates the session and lecture transactionally. A standalone MongoDB server does not support that operation. A managed replica-set connection can be used instead of the local example.
+Copy each application's `.env.example` to `.env` or `.env.local` as appropriate and replace placeholders locally. Never commit real credentials. The application database must be a MongoDB 5.0+ replica set: stopping a QR session updates the session and lecture transactionally, and student reports use snapshot reads outside transactions. Verify the managed server version and feature compatibility before deployment; the local harness tests MongoDB 8.2.6. A standalone MongoDB server does not support the Stop operation. A managed replica-set connection can be used instead of the local example.
 
 Run `npm run dev` in each application directory. The frontend defaults to 3000; the API defaults to 5000. The browser calls same-origin `/api`; frontend `API_PROXY_TARGET` forwards to the backend (local default `http://127.0.0.1:5000`). Backend `APP_ORIGIN` must match the actual frontend URL. Production requires one exact HTTPS APP_ORIGIN and derives CORS from it; an explicit production CORS_ORIGINS must contain only that same origin. Local development can use explicit local origins; paths, wildcards and credentials are rejected. See [AUTH-CUTOVER.md](docs/AUTH-CUTOVER.md) before deployment. Old JWT/localStorage sessions are retired and require re-login.
 
 `TRUST_PROXY` defaults to empty (forwarded client IPs ignored). Behind a reverse proxy, list only its actual IPs/CIDRs or a suitable Express subnet name such as `loopback`. The proxy must overwrite untrusted forwarding headers; verify the full ingress path before IP-based rate limiting. Boolean trust, numeric hop counts and all-address CIDRs are rejected. Do not copy a proxy subnet from another deployment.
 
 ## Checks
+
+The bounded-slice paragraphs below retain their original counts and remaining-work observations. The current status above and [implementation status](docs/IMPLEMENTATION-STATUS.md) supersede their historical references to pending contracts, service conversion, admission and automated lab work.
 
 Report APIs use completed lectures with frozen eligible rosters; present + late count as attended. Legacy/orphan records remain visible with coverage warnings; unknown teacher denominators return null. See [the report contract and verification](docs/verification/M2-REPORTS.md). `npm run audit:boundaries` in the backend produces read-only aggregate review counts without changing attendance. The student dashboard now includes the deterministic “Can I skip?” planner; report pages show coverage warnings and history pagination. [Planner/UI verification](docs/verification/AI1-PLANNER.md) records the remaining limits.
 
@@ -69,7 +88,7 @@ npm run typecheck
 
 The canonical [partial OpenAPI contract](docs/api/openapi.yaml) covers **27 existing operations over 24 paths**: the student planner, eight authentication/browser-session operations, four teacher QR lifecycle operations, six lecture operations, four attendance report GET operations, two correction/audit operations, student marking and retired student QR retrieval. Run root `npm run contract:generate` after a schema edit and `npm run contract:check` to validate JSON Schemas and detect generated-type drift. API/web consumers use [generated type-only declarations](packages/contracts/README.md); [marking/retired QR verification](docs/verification/MARK-CONTRACTS.md) records this bounded slice, fresh independent API 324/324 and web 14/14 units, contract/type/strict-lint checks, production build/Chromium 84/84, zero-vulnerability audits and source-integrity/resource cleanup. Both reviews are clear; hosted CI remains pending. The subsequent [typed mark projection](docs/verification/MARK-PROJECTION.md) excludes device/QR evidence, internal validation timing, correction actor and document version while retaining public status, identity and timestamps. Independent API 325/325, web 14/14, contract/type/strict-lint checks, production build/Chromium 84/84, production-only native TypeScript smoke, zero-vulnerability audits and frozen-source/resource cleanup passed; both reviews are clear. Hosted CI, broader backend TypeScript/service work and full Phase 8 acceptance remain open.
 
-API type checking covers the typed planner policy and native attendance mark serializer, their generated transport type dependencies and their compile-only contract fixtures. Root `npm run typecheck` runs this check, then the frontend check. The remaining JavaScript API modules are outside that static-checking boundary.
+API type checking covers all seven use-case implementations, private native record/model/helper declarations, shared account-email validation, planner/mark helpers, generated transport dependencies and compile-only positive/negative fixtures. Root `npm run typecheck` runs the API check, then the frontend check. Remaining JavaScript model/controller/helper implementations are intentional legacy code outside that compiler boundary; the seven-service conversion is delivered, not a pending whole-repository rewrite.
 
 The [attendance service extraction](docs/verification/ATTENDANCE-SERVICE.md) moves the existing marking business flow into a service without Express dependencies while preserving HTTP responses, model hooks and retry/write policy. Direct service checks passed 8/8; independent API 333/333, web 14/14, contract/type/strict-lint, production build and Chromium 84/84 checks passed. Broader TypeScript/service conversion, full Phase 8 and institutional/final-capacity acceptance remain open.
 
@@ -122,9 +141,11 @@ Set backend `ATTENDANCE_OVERRIDES_ENABLED=true` to deliberately enable owner-tea
 
 Sign-in uses revocable HttpOnly cookies, memory-only CSRF tokens and an exact trusted Origin on every unsafe API request. Profile/logout/Your sessions use durable MongoDB authorization; legacy bearer/JWT credentials are rejected. Production cookies use Secure, SameSite=Lax, host-only `__Host-session`, and Path=/. Sessions expire after seven idle days or thirty absolute days; anonymous CSRF bootstrap expires after fifteen minutes. The frontend preserves a valid session during temporary service failure, clears stale private content after authoritative 401 and confirms server-side sign-out before changing local auth state. See [the auth contract/rollout](docs/AUTH-CUTOVER.md) and [session verification](docs/verification/M3-SESSIONS.md).
 
-The explicit migration now includes session and shared auth-counter indexes. Apply it only after a reviewed dry-run in a write-paused window. Existing users must re-login at coordinated frontend/API deployment; rollback preserves cookie sessions/revocation/CSRF and never restores legacy token acceptance. Public teacher registration is denied; the actual institutional invite issuer/provisioning workflow and broader identity/password/recovery protections remain open. No live deployment or migration has been performed.
+The explicit migration now includes session and shared auth-counter indexes. Apply it only after a reviewed dry-run in a write-paused window. Existing users must re-login at coordinated frontend/API deployment; rollback preserves cookie sessions/revocation/CSRF and never restores legacy token acceptance. Teacher activation uses the delivered [default-off invitation workflow](docs/verification/TEACHER-INVITATIONS.md); unrestricted public teacher registration remains denied. A real institutional issuer and broader identity/password/recovery policy remain open. No live deployment or migration has been performed.
 
 ## Local performance diagnostic
+
+The final full-volume burst passed its local gates; sustained acceptance is still pending in [implementation status](docs/IMPLEMENTATION-STATUS.md#current-local-verification). The dated results below remain historical diagnostics. All local results keep `releaseCapacityProven=false`; accepted records, expired requests and dropped arrivals must remain separately reported.
 
 Run `npm run --silent perf:local` for a disposable two-API-process synthetic diagnostic, or add `-- --scenario=classroom --output=/tmp/smart-ams-classroom.json` for the 20×50 scan arrival sample. See [isolation, resource bounds and interpretation](docs/performance/LOCAL-HARNESS.md) and [verification evidence](docs/verification/PHASE10-LOCAL-HARNESS.md). Add `--scenario=classroom --volume=baseline --output=/tmp/smart-ams-baseline.json` for the fixed 10k-user/100k-lecture/1m-attendance fixture; this requires at least 5 GiB available disk. See [full-volume evidence](docs/verification/PHASE10-FULL-VOLUME.md). This tooling does not establish Phase 10 release capacity; sustained-load and managed-topology gates remain open.
 

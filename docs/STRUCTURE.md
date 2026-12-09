@@ -2,6 +2,8 @@
 
 The repository follows CPMS Platform's `apps/` convention, scaled to the two applications Smart AMS actually runs. Application lockfiles stay independent; root npm scripts forward commands to the appropriate application without introducing a second package manager or a shared dependency install.
 
+Current state: 2026-12-09. See [implementation and acceptance status](IMPLEMENTATION-STATUS.md); dated structure/extraction records describe their original slices.
+
 ```text
 .
 ├── apps/
@@ -10,14 +12,15 @@ The repository follows CPMS Platform's `apps/` convention, scaled to the two app
 │   │   │   ├── app.js          # Express composition
 │   │   │   ├── server.js       # Startup and graceful shutdown
 │   │   │   ├── config/
-│   │   │   ├── controllers/
+│   │   │   ├── controllers/    # JavaScript HTTP adapters
 │   │   │   ├── middleware/
-│   │   │   ├── models/
+│   │   │   ├── models/         # JavaScript schemas and private .d.ts bridges
 │   │   │   ├── routes/
-│   │   │   ├── services/       # Express-free business use cases
-│   │   │   └── utils/          # Existing domain/query helpers
+│   │   │   ├── services/       # Seven strictly checked native .ts use cases
+│   │   │   ├── types/          # Private native records and service result types
+│   │   │   └── utils/          # JS helpers plus typed planner/mark/email policy
 │   │   ├── scripts/            # Audits, migrations, reconciliation, contract checks
-│   │   ├── tests/              # Synthetic fixtures and API checks
+│   │   ├── tests/              # Synthetic API fixtures and compile-only contracts
 │   │   ├── .env.example
 │   │   ├── package.json
 │   │   └── package-lock.json
@@ -29,7 +32,7 @@ The repository follows CPMS Platform's `apps/` convention, scaled to the two app
 │       │   ├── context/        # Browser authentication state
 │       │   ├── lib/            # Shared transport and formatting
 │       │   └── types/
-│       ├── tests/              # Unit checks and browser/ smoke checks
+│       ├── tests/              # Units, browser journeys, axe and production lab
 │       ├── .env.example
 │       ├── package.json
 │       └── package-lock.json
@@ -37,8 +40,8 @@ The repository follows CPMS Platform's `apps/` convention, scaled to the two app
 │   └── contracts/              # Generated type-only public transport source
 │       ├── README.md
 │       └── src/api.d.ts
-├── docs/                       # Canonical partial OpenAPI, ADRs and evidence
-├── .github/workflows/          # Application checks
+├── docs/                       # 27-operation OpenAPI, status, ADRs and evidence
+├── .github/workflows/          # Audits, types, production browser/lab and artifacts
 ├── AGENTS.md                   # Contributor workflow
 ├── PLAN.md                     # Approved roadmap and remaining decisions
 ├── README.md
@@ -49,9 +52,9 @@ The repository follows CPMS Platform's `apps/` convention, scaled to the two app
 
 - Start with [setup and checks](../README.md). Run `npm run setup` once from the root, then `npm run dev:api` and `npm run dev:web` in separate terminals. `npm test`, `npm run typecheck`, `npm run lint`, `npm run build` and `npm run test:browser` also run from the root.
 - Keep environment files in each application's root, alongside its `.env.example`. Forwarded npm commands run in that directory, so dotenv and Next.js retain their existing configuration lookup. Operational API commands run with `npm run <command> --prefix apps/api`.
-- Keep runtime API code under `apps/api/src`; tests and maintenance commands must not become startup imports. Preserve the current route and policy boundaries. `services/` owns business use cases with plain inputs/results; controllers translate HTTP. The [bounded marking extraction](verification/ATTENDANCE-SERVICE.md) and [correction extraction](verification/ATTENDANCE-CORRECTION-SERVICE.md) own marking and transactional correction respectively; controllers retain HTTP mapping and audit reads. Broader service extraction and TypeScript work in [the execution roadmap](EXECUTION.md) remain open.
+- Keep runtime API code under `apps/api/src`; tests and maintenance commands must not become startup imports. Preserve route/policy boundaries. The seven native TypeScript services own attendance marking, corrections, reports/planner/audit reads, account/session use cases, lectures, QR access and teacher invitations; JavaScript controllers translate HTTP. [Typed service evidence](verification/TYPED-SERVICES.md) records the completed strict boundary. `src/types/internal.ts` and sibling model/helper `.d.ts` declarations are private API implementation contracts, not frontend or wire types. Remaining JavaScript schemas/controllers/helpers are intentional legacy boundaries.
 - Keep Next.js route files under `apps/web/src/app`; reusable components belong to the corresponding existing component folder. Only add shared packages when two applications actually need them.
-- `packages/contracts/src/api.d.ts` is intentionally tracked generated source shared by API and web through type-only imports. Its canonical source is [the partial OpenAPI contract](api/openapi.yaml); use root `npm run contract:generate` and `npm run contract:check`. This folder has no runtime package, workspace registration or dependency install; both application lockfiles remain independent.
+- `packages/contracts/src/api.d.ts` is tracked generated source shared by API and web through type-only imports. Its [canonical OpenAPI](api/openapi.yaml) covers all 27 existing business operations over 24 paths; use root `npm run contract:generate` and `npm run contract:check`. Never expose persistence records through that package. It has no runtime package, workspace registration or dependency install; application lockfiles remain independent.
 - Generated builds, installed dependencies, browser traces, local database exports, private keys and local environment/configuration files are ignored centrally. Commit environment examples with placeholders only. Ignore rules do not sanitize arbitrary files: review staged content before every commit and keep real student data out of the repository.
 
 ## Path changes

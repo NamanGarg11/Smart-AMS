@@ -1,25 +1,36 @@
 # Execution sequence and verification
 
-Updated: 2026-11-30. [Roadmap and decision log](../PLAN.md) · [Baseline contracts/findings](BASELINE.md) · [Architecture decisions](adr/README.md).
+Updated: 2026-12-09. [Current implementation and acceptance](IMPLEMENTATION-STATUS.md) · [Roadmap and decision log](../PLAN.md) · [Baseline contracts/findings](BASELINE.md) · [Architecture decisions](adr/README.md).
 
-Implementation status: initial tasks 2–9 and the legacy-protocol scan/CORS/audit follow-up are recorded in the [roadmap task table](../PLAN.md#first-10-tasks), [initial evidence](verification/M1-INITIAL.md), and [follow-up evidence](verification/M1-SCANS.md). Unchecked composite items below may contain delivered subparts; they represent full phase acceptance, not a request to redo those subparts.
+Current implementation status: all 27 business API operations, seven strict native TypeScript services, the approved web workflow fixes, admission/cohort gates, default-off invitations and automated accessibility/lab tooling are delivered. [Final integration](verification/FINAL-INTEGRATION.md) records API 411/web 14, strict contract/type/lint/build checks and 95 production browser checks. The final local full-volume burst passed its gates; sustained/final-topology acceptance remains pending, with `releaseCapacityProven=false`. Actual managed deployment/recovery, institutional/privacy/provenance and manual accessibility/field acceptance remain open. The [current status record](IMPLEMENTATION-STATUS.md) supersedes pending-work statements in dated paragraphs below; their original counts remain historical. Checkboxes describe bounded scope, not composite milestone/release approval.
 
 All estimates are unvalidated until Phase 1 finishes. Numbering below is sequential; phases explicitly marked parallel may proceed independently. The project owner must assign actual people. Do not infer completion from a checkbox or an ADR status.
+
+The [report query follow-up](verification/STUDENT-REPORT-QUERY.md) records the
+API 424/web 14 and production browser 95 checks, consistent snapshot
+reads and full-volume calibration. It supersedes earlier query-performance
+observations only for that bounded source. The interrupted sustained rerun
+completed its fifteen-minute clean interval but failed arrival/failure budgets;
+the [lecture-page CPU slice](verification/LECTURE-READ-CPU.md) is now delivered
+with fresh API 425/web 14 and production browser 95 checks. Its later short
+mixed calibration still failed capacity budgets. Target sizing and full-hour
+acceptance remain open; managed topology/institutional acceptance is separate.
 
 ## Phase 0 — privacy, licensing and decision discovery (M0, parallel)
 
 - [ ] Record answers, named engineering/product/privacy owners, data/processor/age inventory, counsel-confirmed launch-applicability checklist, contributor/license evidence and approved retention matrix.
-- [ ] Design notices/rights/grievance and breach runbook, including provider obligations, deletion/backup handling, audit retention and child-user conditions. Test synthetic rights/incident scenarios before real data.
+- [x] Prepare the processing inventory, rights/grievance and incident procedures, retention/backup review questions and synthetic tabletop cases ([privacy operations](PRIVACY-OPERATIONS.md), [provenance](PROVENANCE.md), [release checklist](RELEASE-GATES.md)). These drafts make no legal or institutional approval claim.
+- [ ] Obtain institution/counsel decisions, approved notices/retention/age conditions and real operators; conduct the institutional rights/incident tabletop before real data.
 - [ ] Agree model-provider data/cost policy before AI integration; public publication waits for contributor rights and truthful branding.
 
 **References:** [seven decision groups](../PLAN.md#seven-decision-groups), [ADR-012](adr/012-privacy-and-provenance.md), DPDP primary texts/commencement, existing model fields/IP/user-agent storage. **Verify:** inventory covers every stored/exported/provider field; institution signs off applicable basis/retention/processes; rights/deletion/incident tabletop produces evidence. **Guard/rollback:** use synthetic data while unresolved; no “tests passed = legally compliant” claim or erased attribution.
 
 ## Phase 1 — characterization and quality baseline (M1)
 
-- [ ] Clean install from both lockfiles; pin supported runtime/tooling and add setup/env examples without secrets. Record actual lint/type/build failures separately from missing environment/network services.
-- [ ] Introduce minimal API/replica-set integration, focused component and critical browser tests with disposable owner/cohort fixtures, empty/mixed data and multiple pages.
-- [ ] Snapshot all [baseline contracts/workflows](BASELINE.md#feature-and-compatibility-inventory); classify known wrong results as defects, not desired assertions. Capture production bundles/query plans and basic load numbers before infrastructure decisions.
-- [ ] Fix current type/lint errors in slices; remove Next build-ignore options and enforce CI checks. Add a minimal flag registry and test server-side gating early.
+- [x] Clean-install both lockfiles, pin supported runtime/tooling and provide secret-free env examples; final audits report zero vulnerabilities ([integration evidence](verification/FINAL-INTEGRATION.md)).
+- [x] Deliver disposable replica-set/API/browser fixtures for owner/cohort denial, empty/mixed data, paging, failures and races; the latest local suite passes API 425/web 14 and production browser 95 ([evidence](verification/LECTURE-READ-CPU.md)).
+- [x] Characterize the baseline workflows and all 27 business API operations with canonical/generated contracts; retain synthetic query plans, bundles and diagnostic load evidence. Actual-data plans and release capacity remain separate gates.
+- [x] Enforce strict types, zero-warning lint, production builds, dependency audits and production browser/lab CI settings; implement the minimal server-side flag registry and cohort denial checks. Hosted CI execution still awaits push.
 
 **References:** Phase 0 docs, current manifests/Next config and route inventory. **Verify:** clean install, documented checks, contract fixture harness and role/browser smoke tests. **Guard/rollback:** no framework-major/directory/schema rewrite mixed into baseline; no blanket `any`/lint/strict bypass.
 
@@ -30,9 +41,12 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 ## Phase 2 — immediate P0 fixes and startup reliability (M1)
 
 - [x] Fix the missing `Lecture` import and stop regression **here**, with a test that both session and lecture reach consistent terminal state and failure does not leave half-applied state. Use transactional lifecycle update where necessary; do not wait for M3.
-- [ ] Redact bearer/token/password/claims logs and validation echoes; safe centralized errors/request IDs. Owner checks and student live-token denial are delivered ([verification](verification/M1-TOKEN-ACCESS.md)); [remaining raw request errors and correlation](verification/M1-ERROR-REDACTION.md) are addressed. External ingress/provider logging, metrics and retention review remain deployment work.
-- [ ] Allowlist update fields; validate IDs/UUID/payload sizes/enums/dates/times/filters and bounded pagination. The [lecture/identity validation slice](verification/M1-VALIDATION.md) delivers strict lecture fields, identifiers, calendar dates/times, merged timing validation, scalar credentials and 64 KiB bodies; owner/status and concurrent timing predicates are preserved. The subsequent [atomic lecture identity slice](verification/ATOMIC-LECTURES.md) closes duplicate create/update races through the full unique index after the required write-paused audit/backfill/index migration. No real-database migration has been applied; broader contract coverage and full phase acceptance remain open. Preserve hashing/serialization hooks.
-- [ ] Configure CORS/origins and security/body/deadline limits (env CORS, bounded proxy trust, database stages, transaction retry bounds, API response timer, Mongo-backed account quotas and [CSRF bootstrap/allocation quotas](verification/M1-BOOTSTRAP-LIMITS.md) delivered; wider anonymous/edge protection, security and selected-topology verification remain). Avoid blanket campus-IP throttles that reject legitimate classes; add infrastructure only for a measured need.
+- [x] Redact application credentials/claims and validation echoes; use safe correlated errors and owner/student token denial ([redaction evidence](verification/M1-ERROR-REDACTION.md)).
+- [ ] Review actual ingress/provider logs, metrics access and retention on the selected deployment.
+- [x] Implement update allowlists, ID/UUID/payload/enum/calendar/filter validation, bounded pagination and body sizes, preserving hashing/serialization hooks ([validation](verification/M1-VALIDATION.md)). Atomic duplicate lecture identity and explicit audited migration tooling are delivered ([identity](verification/ATOMIC-LECTURES.md)); all 27 business operation contracts now have regression coverage.
+- [ ] Apply the reviewed write-paused audit/backfill/index procedure to the actual database; synthetic migrations do not satisfy this gate.
+- [x] Implement application CORS/exact origins, bounded proxy configuration, security headers, body/DB/transaction/response limits, shared quotas and in-flight admission/cohort controls ([admission](verification/ADMISSION-ROLLOUT.md)). Campus users retain per-account quotas and protected sign-out/revocation paths.
+- [ ] Verify actual ingress/proxy trust, anonymous edge protection, TLS/header policy and selected-topology limits; add infrastructure only for a measured need.
 - [x] Separate Express app from startup, await DB before listening, truthful liveness/readiness, graceful drain/DB close with deadline and controlled unavailable-state responses ([verification](verification/M1-RELIABILITY.md)).
 
 **References:** backend `middleware/auth.js`, `middleware/validation.js`, `server.js`, `config/database.js`, `utils/qrGenerator.js:141`, owner/cohort patterns in Phase 0. **Verify:** regression first fails then passes; cross-owner/forged-input denial; no sensitive logs; DB-down/startup/shutdown and allowed origins. **Guard/rollback:** no weakening ownership/error secrecy or waiting for auth redesign to land a tiny stop fix.
@@ -42,7 +56,7 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 - [x] QR/Stop policy approved 2026-11-28; implement versioned HMAC/token DTO mapping without per-rotation DB writes. Pin protocol at session start and keep the display route/body shape compatible.
 - [x] Add acceptedAt/slot/source metadata and signed-protocol/key evidence; retain the natural student/lecture unique index; remove redundant scan-array/counter writes only when compatible read DTOs derive their fields. Retain stoppedAt evidence beyond payload cleanup.
 - [x] Return the existing authorized attendance record on duplicate attempts, including a lost-response retry after QR expiry; map concurrent unique-index conflicts to the same result without overwriting corrections.
-- [ ] Make start/stop/expiry idempotent with bounded reconciliation and one-active-session constraints. Compare validation/insertion times against retained Stop evidence; flag uncertain boundary cases under the agreed rule.
+- [x] Make start/stop/expiry idempotent with bounded reconciliation and one-active-session constraints; retain Stop evidence and advisory boundary review under the approved validation-before-Stop policy ([lifecycle](verification/M1-QR.md), [reports](verification/M2-REPORTS.md)).
 
 **Delivered independent slice:** legacy UUID scans now make one insert with no session-array/counter update; lecture/QR readers derive compatible counts. [Verification and deployment preflight](verification/M1-SCANS.md). The [signed QR/lifecycle slice](verification/M1-QR.md) and [report boundary review](verification/M2-REPORTS.md) also implement signed slots, pinned keys, idempotent lifecycle, frozen rosters, retained terminal evidence and advisory boundary flags. Phase 3 acceptance still needs the wider two-replica/clock/load matrix; no strict commit ordering is claimed.
 
@@ -51,7 +65,7 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 ## Phase 4 — correct reports and indexed reads (M2)
 
 - [x] Apply Q4 defaults approved 2026-11-28; correct aggregate-array handling, ObjectId pipeline casting, zero/late results and eligibility calculations.
-- [ ] Filter before pagination/count/statistics; consistent totals across all pages, stable sorts, bounded literal search/date ranges and authoritative full-scope dashboard aggregates.
+- [x] Filter before pagination/count/statistics; deliver stable global sorts, bounded literal/date filters and full-scope dashboard/report totals ([report contracts](verification/REPORT-CONTRACTS.md), [teacher sorting](verification/M2-ATTENDANCE-SORT.md)).
 - [ ] Inspect real indexes/data, use projections/lean reads where virtuals are explicitly mapped, replace repeated array joins, and preserve deleted-parent history.
 - [ ] Candidate indexes: Attendance student+markedAt+ID, lecture+status; teacher/cohort lecture date+ID; eligible roster; one-active QR. The [atomic lecture identity slice](verification/ATOMIC-LECTURES.md) delivers the full unique teacher/number/class/section/fixed UTC+05:30 day index, including deleted reservations, with conflict preflight and bounded resumable backfill. An audited write-paused migration of the actual database remains required before rollout; no real migration has occurred.
 
@@ -84,13 +98,16 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 - [x] Browser-only opaque sessions selected 2026-11-28; document chosen session endpoints/cookie/expiry/CSRF and remove the unused option from implementation scope.
 - [x] Add indexed hash-only durable sessions/revocation and safe own-session management. For opaque choice, no refresh-family/token interceptor/cross-tab token choreography is needed; protect every unsafe request with CSRF.
 - [x] External-client JWT option was not selected and is excluded. Generic credential errors, preserved password hashes, byte limits and shared account/client abuse counters are implemented; wider breached-password/provider/bot defenses remain open.
-- [ ] Coordinate browser/replica migration, remove localStorage credentials, retire legacy JWT verifier, require re-login; keep offline/503 distinct from invalid auth. Re-auth for sensitive operations where designed.
+- [x] Deliver the browser/API code cutover: retire localStorage/JWT credentials, preserve offline/503 versus invalid-auth behavior, and use durable sessions/CSRF/revocation ([session evidence](verification/M3-SESSIONS.md)).
+- [ ] Rehearse the coordinated browser/replica deployment and required re-login on the actual topology; confirm operational identity/recovery policy.
 
 **Delivered:** [Session/CSRF/frontend verification](verification/M3-SESSIONS.md) and [coordinated rollout/rollback](AUTH-CUTOVER.md). Code cutover is implemented; the deployment/replica rehearsal and wider gates are not completed.
 
 **References:** [ADR-006](adr/006-session-design.md), OWASP session/CSRF/password guidance, optional RFC 9700/8725; current AuthContext/api/middleware. **Verify:** login/reload/expiry/current/all-session logout, foreign-session denial, fixation/CSRF/Origin, disabled accounts/changed roles across replicas, DB/limiter outage and legacy rejection. JWT option additionally tests replay, family revocation, multi-tab rotation and lost responses. **Guard/rollback:** rollback keeps durable revocation and CSRF, never old seven-day token acceptance; no redundant auth designs shipped without a client requirement.
 
 ## Phase 8 — incremental backend/frontend code quality
+
+**Current approved boundary delivered:** all seven Express-free runtime services are strict native `.ts` implementations with private model/helper declarations and meaningful negative fixtures; all 27 business API operations use generated public DTOs. [Typed services](verification/TYPED-SERVICES.md) and [final integration](verification/FINAL-INTEGRATION.md) supersede the historical pending service/transport statements below. Controllers, model implementations and selected helpers intentionally remain JavaScript; a whole-repository conversion is not required by this slice.
 
 **Typed planner bounded slice:** [Typed planner verification](verification/TYPED-PLANNER.md) records the pure planner policy's strict TypeScript input/result contract, compile-only contract fixture and focused API/root/CI checks. Native execution uses Node 22.18+ in the 22.x line or Node 24+, with no loader or build. Independent verification passed clean API install/audit (zero vulnerabilities), API 180/web 13 tests, typecheck, strict lint, a production-only installation/import smoke without TypeScript or a database connection, and production Chromium 79/79 using the unchanged validated web build. Full Phase 8, broader backend conversion, service/controller extraction, typed transport DTOs and OpenAPI remain open.
 
@@ -132,10 +149,11 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 
 **Bootstrap admission follow-up:** [CSRF bootstrap and anonymous allocation limits](verification/M1-BOOTSTRAP-LIMITS.md) admit 2000 new anonymous allocations per client IP per fixed minute and 60 reads per existing context per fixed minute, using shared MongoDB counters. Origin denial runs before session/counter work; exhaustion and storage errors create no session or cookie. Authenticated API admission remains per account. Fixed-window bursts, multiple contexts/IPs, edge controls and capacity/rollout acceptance remain open.
 
-- [ ] Extract features in touched slices: thin route shells/controllers, service policies/use cases, focused models/queries, typed transport DTOs and OpenAPI. Convert backend slices to TypeScript with tests; keep public database/document types private.
-- [ ] Fix role destinations/valid navigation, auth-loading states, scanner array/rawValue adapter and camera/manual QR parity; use one in-flight submit and cancellation/stale-response handling.
-- [ ] Fix initial QR image/sessionId, server-derived countdown and cancellable display refresh; do not announce every tick. Add real pagination/totals/error/retry, matching toast renderer and safe CSV quoting/formula handling.
-- [ ] Keep static public content server-rendered, isolate heavy scanner/charts, preserve visual states/keyboard/reduced motion, stabilize animation data. No global state/query framework solely to reorganize files.
+- [x] Deliver seven typed service implementations, private native persistence boundaries, thin HTTP controllers and all 27 canonical/generated business transport contracts; preserve remaining legacy JS boundaries.
+- [x] Deliver role navigation/auth-loading fixes, scanner rawValue adaptation, camera/manual parity, shared submit guards and cancellation/stale-response handling ([scanner](verification/M1-SCANNER.md), [integration](verification/FINAL-INTEGRATION.md)).
+- [x] Deliver QR image/session-ID/countdown/refresh recovery, server pagination/totals/retries, shared Sonner feedback and safe CSV/formula handling ([QR](verification/M1-QR-DISPLAY.md), [CSV](verification/M2-CSV.md)).
+- [x] Deliver server-visible public content, scanner route isolation, deterministic animation data, reduced-motion handling, visible skip destinations and automated axe/320px reflow checks without a new state framework ([accessibility](verification/ACCESSIBILITY-LAB.md)).
+- [ ] Complete manual screen-reader/keyboard/zoom/timing, actual camera/device, unresolved contrast and spreadsheet/print acceptance with the institutional reviewers.
 
 **References:** ADR-002/003/014, source references in findings, scanner 2.3.1 docs. **Verify:** full role journeys, camera denied/no device, success replay, teacher accommodation, screen reader/keyboard/zoom, CSV/print, strict lint/type/build and API contracts. **Guard/rollback:** one feature slice per change, no simultaneous major upgrade or UI redesign; no inaccessible timed text-only fallback presented as the only accommodation.
 
@@ -145,13 +163,16 @@ All estimates are unvalidated until Phase 1 finishes. Numbering below is sequent
 
 **Delivered bounded public social slice:** [Social-preview verification](verification/PUBLIC-SOCIAL-PREVIEW.md) records a fixed 1200 × 630 PNG with the bundled local font, one-day public caching and no request-derived content. Only home/about with a validated configured origin advertise its absolute OG/Twitter URL; unset origins omit images and private metadata remains unchanged. Independent web 14/14, root type/lint/contract, both production builds, unset full production Chromium 80/80 and configured public 8/8 passed. Supplementary HTTP, visual/source-integrity/cleanup checks and two clear reviews are recorded. Full Phase 9 remains open for domain/publication/privacy approval, lab/field vitals, manual device/accessibility evidence and deployed social-platform cache/render checks; no site was deployed.
 
-- [ ] Start truthful copy/server-visible headings, valid public links and client-island separation alongside M1; canonical publishing waits only for identity/domain, not auth/report rewrites.
-- [ ] Add metadata/canonicals/social images, public-only sitemap/robots and verified matching JSON-LD. Keep private/auth noindex, actual authorization, no-store and no personal data in previews/schema.
-- [ ] Optimize public bundle/images/fonts/layout stability and reduced motion; configure Search Console after domain ownership and collect privacy-preserving field vitals.
+- [x] Deliver truthful server-rendered copy/headings, valid public links and native mobile navigation ([public pages](verification/PUBLIC-PAGES.md)).
+- [x] Deliver optional-origin canonicals/social images, public-only sitemap/robots and visible matching FAQ JSON-LD; retain private noindex/no-store and authorization ([social preview](verification/PUBLIC-SOCIAL-PREVIEW.md)).
+- [x] Deliver system fonts, public layout/reduced-motion fixes and reproducible production-only lab measurements ([current aggregate results](verification/FINAL-INTEGRATION.md)).
+- [ ] Approve publication identity/domain, verify deployed crawl/social rendering, configure domain-owned discovery tools and collect approved field vitals/manual device evidence.
 
 **References:** [ADR-011](adr/011-public-discovery.md), Next.js 15 metadata conventions, Google search/AI docs. **Verify:** no-JS/production HTML/header assertions, public-link crawl, structured-data checks, mobile lab metrics and subsequent field/index inspection. **Guard/rollback:** no invented capability/brand/URL, hidden keyword text, AI-citation guarantee or crawler auth bypass; independent reversible rollout.
 
 ## Phase 10 — baseline capacity and infrastructure decision (M4 entry)
+
+**Current observation checkpoint:** fixed tooling, admission/resource instrumentation and native fixture/recovery/boundary/login checks are delivered. The final two-API 10k/100k/1m classroom burst passed all local gates: 1,000/1,000 new accepted/durable scans, p95 76.77ms, zero drops/rejections/errors/mismatches. The actual 62-minute sustained ramp/hold remains pending verification. Do not infer sustained acceptance from this burst or historical short runs below. [Current status](IMPLEMENTATION-STATUS.md) records full audit/read timings and retains `releaseCapacityProven=false`; actual managed-topology gates remain external.
 
 **Delivered tooling slices; Phase 10 remains partial:** the [isolated local harness](performance/LOCAL-HARNESS.md) runs two actual API processes against an owned synthetic replica set with open arrivals, resource/index samples and durable response-identity reconciliation. The [earlier small-fixture evidence](verification/PHASE10-LOCAL-HARNESS.md) remains historical. [Independent full-volume verification](verification/PHASE10-FULL-VOLUME.md#independent-verification-of-the-final-source) confirmed exact pre-load 10,000 users/100,000 lectures/1,000,000 attendance with skewed 714-day history and zero-invalid full audits. Utility 13, default/miniature native fixtures, API 203/web 13 and type/lint/contract checks passed with unchanged source and clean owned-process/directory cleanup. The short 20×50 sample durably reconciled 1,000/1,000 scans (p95 38.06 ms), 50/50 reads and 40/40 display polls. All four strict read gates passed, including student lecture p95 473.03 ms; the earlier 717.50 ms observation remains unresolved. `releaseCapacityProven=false`. Full M4/Phase 10, sustained-load, complete-metrics, sizing/cost and managed/final-topology recovery gates remain open; no deployment or infrastructure decision occurred.
 
@@ -166,7 +187,8 @@ Run on the simple baseline after core correctness/session work, before optional 
 - [x] Deliver and independently verify local synthetic fixtures at 10,000 users/100,000 lectures/1,000,000 attendance rows with realistic histories/owner/cohort skew, bounded seed/audit, resource limits and short open-arrival request mix/offered/achieved measurements. This completes only the local fixture slice.
 - [ ] Establish institution-approved larger real-volume targets if known, sustained workload/think times and browser journeys on the final topology; the local fixture does not satisfy these acceptance gates.
 - [ ] Run the release/stress matrix below without optional caches/workers. Measure query plans, CPU/IO/memory, pool waits, limiter overhead, accepted/failed scans, honest token expiry, event-loop delay and final record counts.
-- [ ] Tune indexes/projections/bounded concurrency first. Produce `docs/performance/baseline.md` with pass/fail, bottleneck, measured headroom, cost estimate and either “no additional infrastructure needed” or a bounded Phase 11 proposal.
+- [x] Record the local pass/fail baseline and tune measured query/projection/hydration costs first ([baseline](performance/baseline.md), [report query](verification/STUDENT-REPORT-QUERY.md), [lecture CPU](verification/LECTURE-READ-CPU.md)). The later mixed runs still failed; this checkbox completes only the bounded investigation/tuning record.
+- [ ] Meet the required sustained/arrival/failure gates on a declared target, measure reserve/headroom and provide a provider/budget-based sizing/cost decision. Target hardware/hosting facts are not supplied; local latency improvements are not capacity acceptance or a Phase 11 infrastructure justification.
 
 | Scenario | Classification and test |
 | --- | --- |
@@ -184,6 +206,8 @@ Initial release budgets: p95 reads <=500 ms; class-start accepted scans <=750 ms
 **References:** [ADR-004](adr/004-attendance-idempotency.md)–010, versioned load-tool docs, fixture/query-plan artifacts. **Guard:** no mandatory Redis/outbox/worker hidden in the baseline; no omitted dropped iterations or misleading closed-loop throughput.
 
 ## Phase 11 — conditional scaling changes after Phase 10
+
+**Deferred, not triggered:** these conditional designs are not mandatory unfinished implementation. Redis/cache/events/workers/partitioning need their specific measured bottleneck or approved consumer; none is approved merely by this roadmap.
 
 - [ ] Proceed only for a recorded baseline bottleneck or real event consumer. Compare edge/Mongo/Redis limiter total cost; provision Redis only if selected for a concrete need.
 - [ ] If expensive repeated reads miss budgets, add only the scoped TTL cache in [ADR-009](adr/009-conditional-cache.md). Test cold/warm/stale-fill, tenant/owner isolation, stampede and outage admission. Do not add an outbox just for TTL invalidation.
@@ -213,6 +237,8 @@ Initial release budgets: p95 reads <=500 ms; class-start accepted scans <=750 ms
 - [ ] Provider-backed and later AI remains off unless its Phase 14 data/provider/eval/human-review gates pass. The deterministic planner may ship after Phase 5 correctness/access checks without a model provider. Core attendance stays usable if all insights features are unavailable.
 
 ## Phase 14 — remaining staged insights and AI (AI-1 already follows M2 reports; AI-4 last)
+
+**Deferred, not triggered:** AI-2/3, digest/import and proxy review await their own scope, data/provider/cost/evaluation and institutional policy gates. AI-1 deterministic planning is already delivered; attendance has no model-provider prerequisite.
 
 - [ ] AI-2 next: owner-scoped fixed report tools, ask-box and evidence/as-of links. Test malicious prompts/tool arguments/CSV text and deny raw query execution or writes.
 - [ ] AI-3: explainable trends/risk list/heatmap with missing-data/false-positive review; optional narrative grounded only in returned facts.
