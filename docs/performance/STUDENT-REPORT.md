@@ -14,6 +14,14 @@ Native original-pipeline and current-pipeline measurements use the same newly ow
 
 The HTTP calibration remains 1,000 student requests over five seconds (200 requests/second), capped at 64 in flight. This short calibration does not prove sustained acceptance. Cleanup attempts runtime shutdown, Mongoose disconnection and owned database shutdown independently; a failed cleanup is recorded as incomplete.
 
+It then creates twenty owned QR sessions and runs a fixed thirty-second mixed
+calibration with 1,000 student identities: 196 student + 4 teacher RPS, 64/8
+in-flight caps, real profile/report/lecture/scan/display requests, unchanged
+signed-slot/session deadlines and no injected fault. Per-route planned offers,
+drops, honest expiry and first-scan durable reconciliation remain visible.
+Only owned synthetic attendance is written. This short mix is not the full
+hour/clean fifteen-minute acceptance profile. See [lecture CPU evidence](../verification/LECTURE-READ-CPU.md).
+
 The current HTTP implementation uses sequential snapshot reads (MongoDB 5.0+
 required), explicitly overriding any URI read-concern default. Individual native
 pipeline timings measure query work, not the full snapshot-session overhead.

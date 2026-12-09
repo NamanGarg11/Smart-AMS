@@ -1,4 +1,5 @@
 import { Attendance, Lecture, QRSession } from '../models/index.js';
+import { Types } from 'mongoose';
 
 export const liveQrFilter = (now = new Date()) => ({
   isActive: true, startTime: { $lte: now }, endTime: { $gt: now },
@@ -35,6 +36,16 @@ export async function attendanceSortedLectures(filter, page, limit) {
 // Keep the legacy present-only field while exposing roster-backed attended counts.
 export async function withAttendanceCounts(lectures) {
   if (!lectures.length) return [];
+  lectures = lectures.map(lecture => {
+    if (typeof lecture.toObject === 'function') return lecture;
+    const { roster, ...metadata } = lecture;
+    // Preserve Mongoose's scalar/date/default casts without creating every
+    // embedded identity. Rare legacy roster IDs still need their original cast.
+    const castRoster = roster != null && (!Array.isArray(roster) || roster.some(member =>
+      member?.studentId != null && !(member.studentId instanceof Types.ObjectId)));
+    const cast = Lecture.hydrate(castRoster ? lecture : metadata).toObject();
+    return castRoster ? cast : { ...cast, roster };
+  });
   const scope = lectures.map(lecture => ({ lectureId: lecture._id,
     ...(lecture.rosterFrozenAt ? { studentId: { $in: (lecture.roster || []).map(row => row.studentId) } } : {}),
   }));
@@ -55,13 +66,15 @@ export async function withAttendanceCounts(lectures) {
   }
   const live = new Map(sessions.map(row => [row.lectureId.toString(), row]));
   return lectures.map(lecture => {
+    const data = typeof lecture.toObject === 'function' ? lecture.toObject() : lecture;
+    const id = lecture._id.toString();
     const known = Boolean(lecture.rosterFrozenAt);
-    const totalStudents = known ? (lecture.roster || []).length : lecture.totalStudents;
-    const count = byLecture.get(lecture.id) || { present: 0, late: 0 };
+    const totalStudents = known ? (lecture.roster || []).length : data.totalStudents;
+    const count = byLecture.get(id) || { present: 0, late: 0 };
     const attendedStudents = count.present + count.late;
-    const session = live.get(lecture.id);
+    const session = live.get(id);
     return {
-      ...Object.fromEntries(Object.entries(lecture.toObject()).filter(([key]) => key !== 'roster' && key !== 'identityDay')),
+      ...Object.fromEntries(Object.entries(data).filter(([key]) => key !== 'roster' && key !== 'identityDay')),
       totalStudents, presentStudents: count.present, lateStudents: count.late, attendedStudents,
       ...(known ? { absentStudents: Math.max(0, totalStudents - attendedStudents) } : {}),
       attendancePercentage: known ? totalStudents ? Math.round(attendedStudents / totalStudents * 100) : 0 : null,

@@ -71,3 +71,36 @@ Two workload defects were then reproduced with pure clocks/counts before correct
 These corrections do not repair or excuse the application attendance-query bottleneck. Its query investigation and final-source native calibration/full-hour rerun are separate work. No passing sustained result is inferred from the corrected mix or pure tests; the prior failed wave observation remains above.
 
 After the early-wake/ramp/mix corrections, **32/32** lightweight performance tests passed: 13 scheduler/parser checks, 16 sustained planner/accounting checks and 3 fixture-recipe checks. New checks include early 0.17 ms wakeup reproduction, cancellation during that wait, cancelled ramp identity accounting, two-offers-per-student under fractional timing, exact continuous route offers and the fresh-scan overlap plan. Scheduler/planner/runner syntax checks and `git diff --check` passed. No native or long workload ran in this corrective slice.
+
+## Snapshot report follow-up: interrupted sustained attempt
+
+Source `c6c0b3e`, 2026-12-09: the fixed baseline run seeded/audited the exact
+10k/100k/1m volume, with zero invalid rows and a 40,889 ms full audit. Its ramp
+dispatched/succeeded on all 2,000 offers, two per each of 1,000 identities,
+without drops or quota errors. The environment interruption cancelled the run
+after 1,629,520 ms overall and 1,332,722 ms of hold. The sixty-minute gate is
+**not complete**. No resource guard was triggered.
+
+The full 900,094 ms clean phase offered 176,400 student and 3,600 teacher
+requests. It dispatched 173,112 student and all 3,600 teacher requests, with
+1,147 late and 2,141 in-flight student drops. Clean accepted p95 in milliseconds:
+profile 137, attendance 289, lectures 249, scan/replay 183 and display 261.
+All clean latency budgets passed, but 3,288 drops and 310 expiry responses
+failed the unchanged offered-failure/exact-dispatch gates. There were no clean
+429/503/504, other HTTP errors, transport errors or timeouts. This is not a
+capacity acceptance result.
+
+Reconciliation found 993 durable pairs, zero accepted missing, response-ID
+mismatches or duplicates. It retained 118 first-failed/uncertain pairs with
+later durable records after explicit replay. Seven pairs never obtained an
+acceptance; after the fixed session deadline they continued producing expiry
+responses. Aggregate timing cannot establish each pair's cause. Rejections
+and uncertainty are not erased, sessions are not reopened, and attendance is
+not granted automatically. The unfinished lower-rate phase's 108,846 student
+and 4,535 teacher cancelled offers represent future work, not measured overload.
+
+Owned PID checks found all four recorded API/Mongo PIDs gone. Private report
+`/tmp/sih-final-sustained-snapshot-20261209.json`, SHA-256
+`98ff188f1bd581424f0ed74c313e9ecbdad8ccc6fe02d83163ff32bb8a511b69`.
+Follow-up measurement identified avoidable roster hydration/copying in student
+lecture-page reads; its bounded optimization and verification are separate.

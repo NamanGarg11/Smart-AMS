@@ -27,9 +27,10 @@ async function run() {
   const { default: connectDB } = await import('../../src/config/database.js');
   const { issueSession } = await import('../../src/utils/browserSessions.js');
   const { studentReport } = await import('../../src/utils/reportQueries.js');
-  const { createOwnedDatabase, seedFixtures } = await import('./fixtures.js');
+  const { createOwnedDatabase, seedFixtures, reconcile } = await import('./fixtures.js');
   const { ownedRuntime } = await import('./owned-runtime.js');
   const { openArrivals, summarize } = await import('./load.js');
+  const { runPhase, RouteLedger, plannedRoutes } = await import('./sustained.js');
   const { captureStudentReport, compareStudentReportPipelines, originalStudentReportPipelines, originalStudentReport, measureActualStudentReport } = await import('./student-report-queries.js');
 
   // Fixed owned baseline only: no URI, source path, rate, identity or sizing args.
@@ -65,7 +66,7 @@ async function run() {
     const targets = [];
     for (const group of fixture.groups) for (const student of group.students) {
       const issued = await issueSession(student);
-      targets.push({ student, session: { Cookie: 'attendance_session=' + issued.token, 'X-CSRF-Token': issued.csrfToken } });
+      targets.push({ group, student, session: { Cookie: 'attendance_session=' + issued.token, 'X-CSRF-Token': issued.csrfToken } });
     }
     const wave = async label => {
       phase = label; announce();
@@ -78,6 +79,52 @@ async function run() {
         requestedStudents: 1000, fixedReadGateMs: 500, fixedScanGateMs: 750 };
     };
     report.after = await wave('after-1000-students-200rps');
+    await checkpoint();
+    phase = 'mixed-calibration-session-setup'; announce();
+    for (const group of fixture.groups) {
+      if (abort.signal.aborted) throw new Error('Cancelled');
+      const issued = await issueSession(group.teacher);
+      group.teacherSession = { Cookie: 'attendance_session=' + issued.token, 'X-CSRF-Token': issued.csrfToken };
+      const started = await runtime.http(`/api/lectures/${group.lecture._id}/start-qr`,
+        { method: 'POST', session: group.teacherSession });
+      assert.equal(started.status, 200); group.display = started.body.data;
+    }
+    phase = 'mixed-1000-students-200rps-30s'; announce();
+    const ledger = new RouteLedger(), identities = new Set(), attempts = new Map();
+    const schedules = await runPhase({ durationMs: 30000, studentRps: 196, teacherRps: 4,
+      users: 1000, teachers: 20, signal: abort.signal, dispatch: async event => {
+        if (event.role === 'teacher') {
+          const group = fixture.groups[event.identity];
+          const response = await runtime.http('/api/qr/status/' + group.display.sessionId, { session: group.teacherSession });
+          if (response.status === 200 && response.body.data.isActive) group.display = response.body.data;
+          ledger.add('display', response);
+        } else {
+          identities.add(event.identity);
+          const target = targets[event.identity], route = event.journey;
+          const path = { profile: '/api/auth/profile', attendance: '/api/attendance/student', lectures: '/api/lectures/student' }[route];
+          const response = route === 'scan'
+            ? await runtime.http('/api/attendance/mark', { method: 'POST', session: target.session, body: { qrData: target.group.display.qrData } })
+            : await runtime.http(path, { session: target.session });
+          if (route === 'scan') {
+            response.expired = response.status === 400 && /expir/i.test(response.body?.message || '');
+            if (!attempts.has(event.identity)) attempts.set(event.identity, { student: target.student,
+              lecture: target.group.lecture, dispatched: true, status: response.status,
+              timeout: response.timeout, responseId: response.body?.data?.attendance?._id });
+          }
+          ledger.add(route, response);
+        }
+      } });
+    const routes = ledger.report();
+    for (const [route, offered] of Object.entries(plannedRoutes(schedules.student.offered, 1000, 0, schedules.teacher.offered))) {
+      const row = routes[route] || { samples: 0, acceptedNew: 0, replay: 0 };
+      routes[route] = { ...row, offered, dropped: offered - row.samples,
+        failureFractionOfOffered: (offered - row.acceptedNew - row.replay) / offered };
+    }
+    report.mixedCalibration = { durationMs: 30000, studentRps: 196, teacherRps: 4,
+      distinctDispatchedStudents: identities.size, schedules, routes,
+      reconciliation: await reconcile(owned, [...attempts.values()]),
+      faultInjected: false, sustainedAcceptanceProven: false };
+    if (abort.signal.aborted) throw new Error('Cancelled');
     phase = 'complete'; report.complete = true;
   } catch (error) {
     report.complete = false; report.cancelled = abort.signal.aborted;

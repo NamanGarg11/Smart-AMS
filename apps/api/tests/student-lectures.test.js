@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { User, Lecture } from '../src/models/index.js';
+import { User, Lecture, Attendance } from '../src/models/index.js';
+import { withAttendanceCounts } from '../src/utils/lectureAttendance.js';
 import { fixtures } from './helpers/fixture.js';
 
 describe('student lecture collection', { concurrency: false }, () => {
@@ -57,5 +58,39 @@ describe('student lecture collection', { concurrency: false }, () => {
       assert.equal(response.body.data.pagination.total, 1);
       assert.equal(response.body.data.lectures[0]._id, frozen.id);
     } finally { await User.updateOne({ _id: f.student._id }, { class: 'BSc', section: 'A' }); }
+  });
+
+  test('projected plain lecture pages preserve hydrated DTOs, legacy defaults and frozen attendance scope', async t => {
+    const now = Date.now();
+    t.mock.method(Lecture.schema.path('date'), 'defaultValue', () => now);
+    const legacy = await f.lecture();
+    await Lecture.collection.updateOne({ _id: legacy._id }, { $unset: {
+      qrSessionActive: '', qrSessionStartTime: '', qrSessionEndTime: '', totalStudents: '', absentStudents: '', date: '', identityDay: '',
+    }, $set: { presentStudents: null, attendanceRevision: null } });
+    const frozen = await f.lecture({ status: 'completed', rosterFrozenAt: new Date(), roster:
+      [f.student, f.otherStudent].map(user => ({ studentId: user._id, name: user.name, employeeId: user.employeeId, email: user.email })) });
+    await Lecture.collection.updateOne({ _id: frozen._id }, { $set: {
+      'roster.1.studentId': f.otherStudent._id.toString(), date: frozen.date.toISOString(), totalStudents: '2', attendanceRevision: '4',
+    } });
+    await f.lecture({ status: 'completed', rosterFrozenAt: new Date(), roster: [] });
+    for (const [user, status] of [[f.student, 'present'], [f.otherStudent, 'late'], [f.foreignStudent, 'present']]) {
+      await Attendance.create({ studentId: user._id, studentName: user.name, studentEmployeeId: user.employeeId,
+        lectureId: frozen._id, lectureName: frozen.lectureName, class: frozen.class, section: frozen.section,
+        teacherId: frozen.teacherId, teacherName: frozen.teacherName, qrSessionId: 'synthetic', status });
+    }
+    const hydrated = await Lecture.find().sort({ _id: 1 });
+    const projected = await Lecture.find().sort({ _id: 1 }).select('-roster.name -roster.employeeId -roster.email').lean();
+    const expected = await withAttendanceCounts(hydrated);
+    const actual = await withAttendanceCounts(projected);
+    assert.deepEqual(actual, expected);
+    assert.equal(actual.find(row => row._id.equals(frozen._id)).attendedStudents, 2);
+    const old = actual.find(row => row._id.equals(legacy._id));
+    assert.deepEqual([old.qrSessionActive, old.totalStudents, old.absentStudents, old.attendanceRevision], [false, 0, 0, null]);
+    assert.ok(actual.every(row => !('roster' in row) && !('identityDay' in row)));
+    const response = await get();
+    assert.equal(response.status, 200);
+    const eligible = await withAttendanceCounts(await Lecture.find({ _id: { $in: [legacy._id, frozen._id] } })
+      .sort({ date: -1, startTime: -1, _id: -1 }));
+    assert.deepEqual(response.body.data.lectures, JSON.parse(JSON.stringify(eligible)));
   });
 });

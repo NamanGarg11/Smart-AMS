@@ -58,7 +58,8 @@ export async function listTeacherLectures({ actorId, query }: { actorId: Resourc
 export async function listStudentLectures({ actor, query }: { actor: Actor; query: QueryInput }): Promise<{ lectures: NativeLecture[]; pagination: Pagination }> {
   const { filter, sort, page, limit, skip } = studentLectureQuery(actor, query);
   const [lectures, total] = await Promise.all([
-    Lecture.find(filter).sort(sort).limit(limit).skip(skip), Lecture.countDocuments(filter),
+    Lecture.find(filter).sort(sort).limit(limit).skip(skip)
+      .select('-roster.name -roster.employeeId -roster.email').lean(), Lecture.countDocuments(filter),
   ]);
   return { lectures: await withAttendanceCounts(lectures), pagination: { current: page, pages: Math.ceil(total / limit), total } };
 }
