@@ -7,7 +7,7 @@ import { createApp } from '../../src/app.js';
 import { User, Lecture, Attendance, QRSession } from '../../src/models/index.js';
 import connectDB from '../../src/config/database.js';
 
-export function fixtures({ overrides = false, failpoints = false } = {}) {
+export function fixtures({ overrides = false, failpoints = false, readConcern } = {}) {
   const state = {};
   const previous = Object.fromEntries(['QR_ACTIVE_KEY_ID', 'QR_SIGNING_KEYS'].map(k => [k, process.env[k]]));
   before(async () => {
@@ -17,7 +17,8 @@ export function fixtures({ overrides = false, failpoints = false } = {}) {
       binary: { version: '8.2.6', downloadDir: '/tmp/sih-mongodb-binaries' },
       replSet: { count: 1, storageEngine: 'wiredTiger', args: failpoints ? ['--setParameter', 'enableTestCommands=1'] : [] },
     });
-    await connectDB(state.replica.getUri() + '&monitorCommands=true');
+    await connectDB(state.replica.getUri() + '&monitorCommands=true' +
+      (readConcern ? '&readConcernLevel=' + encodeURIComponent(readConcern) : ''));
     await mongoose.connection.db.createCollection('attendanceaudits');
     await Attendance.createIndexes();
     await Lecture.createIndexes();

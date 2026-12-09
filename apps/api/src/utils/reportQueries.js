@@ -50,42 +50,66 @@ const attendanceLookup = studentId => ({ $lookup: { from: 'attendances', let: { 
 export async function studentReport(actor, target, query) {
   const options = reportOptions(query);
   const studentId = new mongoose.Types.ObjectId(target._id);
+  // History is owned by Attendance.teacherId; statistics are owned by the
+  // eligible Lecture.teacherId. Keep these independent even for stale rows.
+  const historyFilter = { ...owner(actor), ...lectureFilters(options, 'reportDate', 'lecture.') };
+  const eligible = { status: 'completed', rosterFrozenAt: { $type: 'date' }, 'roster.studentId': studentId,
+    ...owner(actor), ...lectureFilters(options) };
   const history = Attendance.aggregate([
-    { $match: { studentId, ...owner(actor) } },
+    { $match: { studentId } },
     { $lookup: { from: 'lectures', localField: 'lectureId', foreignField: '_id', as: 'lecture' } },
     { $unwind: { path: '$lecture', preserveNullAndEmptyArrays: true } },
+    // Retain the equality lookup, but discard frozen identity payload before
+    // pagination/coverage/statistics facets. Only a membership boolean is needed.
+    { $project: { _id: 1, studentId: 1, studentName: 1, studentEmployeeId: 1, lectureId: 1, lectureName: 1,
+      class: 1, section: 1, teacherId: 1, teacherName: 1, status: 1, markedAt: 1, markedBy: 1, lastCorrectedAt: 1,
+      'lecture._id': 1, 'lecture.subject': 1, 'lecture.date': 1, 'lecture.startTime': 1, 'lecture.endTime': 1,
+      'lecture.class': 1, 'lecture.section': 1, 'lecture.rosterFrozenAt': 1, 'lecture.status': 1, 'lecture.teacherId': 1,
+      'lecture.eligible': { $in: [studentId, { $ifNull: ['$lecture.roster.studentId', []] }] } } },
     { $set: { reportDate: { $ifNull: ['$lecture.date', '$markedAt'] } } },
-    { $match: lectureFilters(options, 'reportDate', 'lecture.') },
     { $facet: {
-      attendance: [ { $sort: { reportDate: -1, _id: -1 } }, { $skip: (options.page - 1) * options.limit }, { $limit: options.limit },
+      attendance: [ { $match: historyFilter }, { $sort: { reportDate: -1, _id: -1 } },
+        { $skip: (options.page - 1) * options.limit }, { $limit: options.limit },
         { $project: { _id: 1, studentId: 1, studentName: 1, studentEmployeeId: 1, lectureName: 1, class: 1, section: 1,
           teacherId: 1, teacherName: 1, status: 1, markedAt: 1, markedBy: 1, lastCorrectedAt: 1,
           lectureId: { $cond: [{ $eq: [{ $type: '$lecture._id' }, 'missing'] }, '$lectureId', {
             _id: '$lecture._id', subject: '$lecture.subject', date: '$lecture.date', startTime: '$lecture.startTime', endTime: '$lecture.endTime',
           }] } } } ],
-      count: [{ $count: 'count' }],
-      coverage: [{ $group: { _id: null,
+      count: [{ $match: historyFilter }, { $count: 'count' }],
+      coverage: [{ $match: historyFilter }, { $group: { _id: null,
         orphanRecords: { $sum: { $cond: [{ $eq: [{ $type: '$lecture._id' }, 'missing'] }, 1, 0] } },
         legacyRecords: { $sum: { $cond: [{ $and: [
           { $ne: [{ $type: '$lecture._id' }, 'missing'] }, { $ne: [{ $type: '$lecture.rosterFrozenAt' }, 'date'] },
         ] }, 1, 0] } },
       } }],
+      statistics: [{ $match: { 'lecture.status': 'completed', 'lecture.rosterFrozenAt': { $type: 'date' },
+        'lecture.eligible': true, ...(actor.role === 'teacher' ? { 'lecture.teacherId': actor._id } : {}),
+        ...lectureFilters(options, 'lecture.date', 'lecture.') } },
+      { $group: { _id: '$lecture._id', status: { $first: '$status' } } },
+      { $group: { _id: null,
+        presentClasses: { $sum: { $cond: [{ $eq: ['$status', 'present'] }, 1, 0] } },
+        lateClasses: { $sum: { $cond: [{ $eq: ['$status', 'late'] }, 1, 0] } },
+      } }],
     } },
   ]);
-  const stats = Lecture.aggregate([
-    { $match: { status: 'completed', rosterFrozenAt: { $type: 'date' }, 'roster.studentId': studentId,
-      ...owner(actor), ...lectureFilters(options) } },
-    { $project: { _id: 1 } }, attendanceLookup(studentId),
-    { $set: { record: { $arrayElemAt: ['$records', 0] } } },
-    { $group: { _id: null, totalClasses: { $sum: 1 },
-      presentClasses: { $sum: { $cond: [{ $eq: ['$record.status', 'present'] }, 1, 0] } },
-      lateClasses: { $sum: { $cond: [{ $eq: ['$record.status', 'late'] }, 1, 0] } },
-    } },
-  ]);
+  // Missing attendance still contributes to the denominator. This indexed
+  // count replaces a correlated attendance lookup for every eligible lecture.
+  const total = Lecture.countDocuments(eligible);
   const legacyCount = target.class && target.section ? Lecture.countDocuments({ status: 'completed',
-    rosterFrozenAt: { $exists: false }, class: target.class, section: target.section, ...owner(actor), ...lectureFilters(options) }) : Promise.resolve(0);
-  const [[result], [totals], legacyCohortLectures] = await Promise.all([history, stats, legacyCount]);
-  const statistics = { totalClasses: totals?.totalClasses || 0, presentClasses: totals?.presentClasses || 0, lateClasses: totals?.lateClasses || 0 };
+    rosterFrozenAt: { $exists: false }, class: target.class, section: target.section, ...owner(actor), ...lectureFilters(options) }) : null;
+  // MongoDB 5+ snapshot reads pin all three commands to one committed view.
+  // Stop/corrections may run between commands; independent reads can otherwise
+  // combine an old denominator with new attendance and report negative absence.
+  const session = await mongoose.startSession({ snapshot: true });
+  let result, totalClasses, legacyCohortLectures;
+  try {
+    // Explicit concern also overrides readConcernLevel in a deployment URI.
+    totalClasses = await total.session(session).readConcern('snapshot');
+    [result] = await history.session(session).readConcern('snapshot');
+    legacyCohortLectures = legacyCount ? await legacyCount.session(session).readConcern('snapshot') : 0;
+  } finally { await session.endSession(); }
+  const totals = result?.statistics[0];
+  const statistics = { totalClasses, presentClasses: totals?.presentClasses || 0, lateClasses: totals?.lateClasses || 0 };
   statistics.attendedClasses = statistics.presentClasses + statistics.lateClasses;
   statistics.absentClasses = statistics.totalClasses - statistics.attendedClasses;
   statistics.attendancePercentage = statistics.totalClasses ? Math.round(statistics.attendedClasses / statistics.totalClasses * 100) : 0;
